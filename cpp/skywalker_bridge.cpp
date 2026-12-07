@@ -103,6 +103,8 @@ struct ControlOutput {
     float yaw_world_rate_rad_s = 0.0f;
     float pitch_world_ref_rad = 0.0f;
     float pitch_world_rate_rad_s = 0.0f;
+    float target_yaw_raw_rad = 0.0f;
+    float target_pitch_raw_rad = 0.0f;
 
     float big_yaw_world_intent_rad_s = 0.0f;
     float big_yaw_joint_rate_cmd_rad_s = 0.0f;
@@ -413,6 +415,8 @@ public:
         out.yaw_world_rate_rad_s = yaw_world_rate;
         out.pitch_world_ref_rad = target_pitch_rad;
         out.pitch_world_rate_rad_s = target_pitch_rate;
+        out.target_yaw_raw_rad = target_yaw_rad;
+        out.target_pitch_raw_rad = target_pitch_rad;
 
         // 6. Small-Yaw & Pitch Control
         if (use_vision_pipeline) {
@@ -510,7 +514,11 @@ public:
         const control_slew_rate_config slew_cfg{veh::big_yaw_native_acceleration_rad_s2,
                                                 veh::big_yaw_native_acceleration_rad_s2};
         float slewed_big_rate = 0.0f;
-        (void)control_slew_rate_step(&big_yaw_slew_, &slew_cfg, big_joint_rate_req, dt, &slewed_big_rate, nullptr);
+        float slewed_big_accel = 0.0f;
+        if (control_slew_rate_step(&big_yaw_slew_, &slew_cfg, big_joint_rate_req, dt, &slewed_big_rate,
+                                   &slewed_big_accel) < 0) {
+            slewed_big_rate = big_joint_rate_req;
+        }
         slewed_big_rate = std::clamp(slewed_big_rate, -max_big_rate, max_big_rate);
         out.big_yaw_joint_rate_cmd_rad_s = slewed_big_rate;
 
@@ -732,6 +740,8 @@ PYBIND11_MODULE(_skywalker_ctrl, m) {
         .def_readonly("yaw_world_rate_rad_s", &ControlOutput::yaw_world_rate_rad_s)
         .def_readonly("pitch_world_ref_rad", &ControlOutput::pitch_world_ref_rad)
         .def_readonly("pitch_world_rate_rad_s", &ControlOutput::pitch_world_rate_rad_s)
+        .def_readonly("target_yaw_raw_rad", &ControlOutput::target_yaw_raw_rad)
+        .def_readonly("target_pitch_raw_rad", &ControlOutput::target_pitch_raw_rad)
         .def_readonly("big_yaw_world_intent_rad_s", &ControlOutput::big_yaw_world_intent_rad_s)
         .def_readonly("big_yaw_joint_rate_cmd_rad_s", &ControlOutput::big_yaw_joint_rate_cmd_rad_s)
         .def_readonly("small_yaw_enc_rad", &ControlOutput::small_yaw_enc_rad)

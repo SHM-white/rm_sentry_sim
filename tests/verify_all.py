@@ -182,7 +182,7 @@ def _run_closed_loop(
     model.opt.timestep = dt_phys
     n_steps = int(duration_s * phys_hz)
 
-    hist_t, hist_yerr, hist_perr, hist_sy, hist_wz = [], [], [], [], []
+    hist_t, hist_yerr, hist_perr, hist_sy, hist_wz, hist_by = [], [], [], [], [], []
     hist_yref, hist_ymeas, hist_pref, hist_pmeas = [], [], [], []
     max_by_trq = 0.0
     max_sy_cur = 0.0
@@ -250,16 +250,17 @@ def _run_closed_loop(
                 max_p_trq = max(max_p_trq, abs(last_out.pitch_torque_nm))
 
                 if step_idx % 10 == 0:
-                    yerr = _wrap(last_out.yaw_world_ref_rad - last_out.head_yaw_rad)
-                    perr = last_out.pitch_world_ref_rad - last_out.head_pitch_rad
+                    yerr = _wrap(last_out.target_yaw_raw_rad - last_out.head_yaw_rad)
+                    perr = last_out.target_pitch_raw_rad - last_out.head_pitch_rad
                     hist_t.append(float(data.time))
                     hist_yerr.append(yerr)
                     hist_perr.append(perr)
                     hist_sy.append(float(data.qpos[model.jnt_qposadr[sy_jnt]]))
+                    hist_by.append(float(data.qpos[model.jnt_qposadr[by_jnt]]))
                     hist_wz.append(float(data.qvel[5]))
-                    hist_yref.append(float(last_out.yaw_world_ref_rad))
+                    hist_yref.append(float(last_out.target_yaw_raw_rad))
                     hist_ymeas.append(float(last_out.head_yaw_rad))
-                    hist_pref.append(float(last_out.pitch_world_ref_rad))
+                    hist_pref.append(float(last_out.target_pitch_raw_rad))
                     hist_pmeas.append(float(last_out.head_pitch_rad))
 
             if mcu_fd >= 0 and step_idx % 10 == 0:
@@ -289,6 +290,7 @@ def _run_closed_loop(
     yerr_arr = np.asarray(hist_yerr)[mask]
     perr_arr = np.asarray(hist_perr)[mask]
     sy_arr = np.asarray(hist_sy)
+    by_arr = np.asarray(hist_by)
     wz_arr = np.asarray(hist_wz)[mask]
 
     return {
@@ -300,6 +302,10 @@ def _run_closed_loop(
         "pref": np.asarray(hist_pref),
         "pmeas": np.asarray(hist_pmeas),
         "sy": sy_arr,
+        "by": by_arr,
+        "by_final": float(by_arr[-1]),
+        "by_abs_max": float(np.max(np.abs(by_arr))),
+        "sy_final": float(sy_arr[-1]),
         "wz": np.asarray(hist_wz),
         "yaw_rms": float(np.sqrt(np.mean(yerr_arr ** 2))),
         "yaw_max": float(np.max(np.abs(yerr_arr))),
@@ -319,15 +325,25 @@ def _run_closed_loop(
 
 
 def stage2_embedded_closed_loop(save_plots: bool) -> dict:
-    print("\n[Stage 2] Verifying SkyWalker C++ closed-loop (fixed target & variable-speed top spin)...")
+    print("\n[Stage 2] Verifying SkyWalker C++ closed-loop (fixed target, large-angle handover, top spin, cruise)...")
     static_res = _run_closed_loop(3.5, ctrl_mod.MODE_FIXED_TARGET, spin_enabled=False, feedforward_enabled=True)
     assert static_res["yaw_rms"] < 0.05, f"Static yaw RMS too high: {static_res['yaw_rms']:.4f}"
     assert static_res["pitch_rms"] < 0.03, f"Static pitch RMS too high: {static_res['pitch_rms']:.4f}"
 
+    # 2a. Large-angle dual-yaw handover (target 1.5 rad > small_yaw soft limit +0.93 rad)
+    handover_res = _run_closed_loop(
+        4.0, ctrl_mod.MODE_FIXED_TARGET, spin_enabled=False, feedforward_enabled=True, fixed_yaw=1.5
+    )
+    assert handover_res["by_final"] > 1.0, f"Big yaw did not take over large angle: by_final={handover_res['by_final']:.3f}"
+    assert handover_res["yaw_rms"] < 0.05, f"Large-angle yaw RMS too high: {handover_res['yaw_rms']:.4f}"
+    assert abs(handover_res["sy_final"]) < 0.15, f"Small yaw failed to re-center: sy_final={handover_res['sy_final']:.3f}"
+
+    # 2b. Variable-speed top spin: big_yaw must actively counter-rotate to hold world target
     spin_ff = _run_closed_loop(5.5, ctrl_mod.MODE_FIXED_TARGET, spin_enabled=True, feedforward_enabled=True)
     spin_noff = _run_closed_loop(5.5, ctrl_mod.MODE_FIXED_TARGET, spin_enabled=True, feedforward_enabled=False)
 
-    assert spin_ff["yaw_rms"] < 0.08, f"Top-spin FF yaw RMS too high: {spin_ff['yaw_rms']:.4f}"
+    assert spin_ff["by_abs_max"] > 8.0, f"Big yaw did not counter-rotate during top spin: by_abs_max={spin_ff['by_abs_max']:.3f}"
+    assert spin_ff["yaw_rms"] < 0.05, f"Top-spin FF yaw RMS too high: {spin_ff['yaw_rms']:.4f}"
     assert spin_ff["pitch_rms"] < 0.03, f"Top-spin FF pitch RMS too high: {spin_ff['pitch_rms']:.4f}"
     assert spin_ff["wz_max"] > 3.5, f"Expected variable-speed spin max > 3.5 rad/s, got {spin_ff['wz_max']:.2f}"
     assert spin_ff["sy_min"] >= ctrl_mod.YAW_MIN_REL_RAD - 0.04, f"Small yaw underflow: {spin_ff['sy_min']:.4f}"
@@ -335,6 +351,10 @@ def stage2_embedded_closed_loop(save_plots: bool) -> dict:
     assert spin_ff["yaw_rms"] < spin_noff["yaw_rms"], (
         f"Expected FF ON ({spin_ff['yaw_rms']:.4f}) < FF OFF ({spin_noff['yaw_rms']:.4f})"
     )
+
+    # 2c. Cruise scan: big_yaw must rotate continuously
+    cruise_res = _run_closed_loop(3.0, ctrl_mod.MODE_CRUISE_SCAN, spin_enabled=False, feedforward_enabled=True)
+    assert cruise_res["by_abs_max"] > 0.5, f"Big yaw stalled in cruise scan: by_abs_max={cruise_res['by_abs_max']:.3f}"
 
     if save_plots:
         import matplotlib.pyplot as plt
@@ -365,9 +385,12 @@ def stage2_embedded_closed_loop(save_plots: bool) -> dict:
 
     summary = {
         "static_yaw_rms_deg": math.degrees(static_res["yaw_rms"]),
-        "static_pitch_rms_deg": math.degrees(static_res["pitch_rms"]),
+        "handover_by_final_rad": handover_res["by_final"],
+        "handover_sy_final_rad": handover_res["sy_final"],
+        "spin_by_abs_max_rad": spin_ff["by_abs_max"],
         "spin_ff_yaw_rms_deg": math.degrees(spin_ff["yaw_rms"]),
         "spin_noff_yaw_rms_deg": math.degrees(spin_noff["yaw_rms"]),
+        "cruise_by_abs_max_rad": cruise_res["by_abs_max"],
         "spin_wz_range": (spin_ff["wz_min"], spin_ff["wz_max"]),
     }
     print(f"  PASS: {summary}")

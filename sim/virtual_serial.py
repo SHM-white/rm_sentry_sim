@@ -105,7 +105,15 @@ class VirtualSerialBridge:
 
         try:
             while not self._stop.is_set():
-                events = sel.select(timeout=0.0005)
+                now = time.monotonic()
+                next_due = None
+                if self._mpc_to_mcu:
+                    next_due = self._mpc_to_mcu[0][0]
+                if self._mcu_to_mpc and (next_due is None or self._mcu_to_mpc[0][0] < next_due):
+                    next_due = self._mcu_to_mpc[0][0]
+                timeout = 0.02 if next_due is None else max(0.0005, min(next_due - now, 0.02))
+
+                events = sel.select(timeout=timeout)
                 now = time.monotonic()
                 with self._lock:
                     rx_delay = self._rx_delay_s

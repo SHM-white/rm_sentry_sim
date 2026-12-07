@@ -8,7 +8,7 @@
     - Swerve modules:  FL (+0.2,+0.2), FR (+0.2,-0.2), RL (-0.2,+0.2), RR (-0.2,-0.2), wheel_radius=0.055 m
   -->
   <compiler angle="radian" coordinate="local" inertiafromgeom="false" autolimits="true"/>
-  <option timestep="0.0005" gravity="0 0 -9.81" integrator="RK4" iterations="50" tolerance="1e-10"/>
+  <option timestep="0.001" gravity="0 0 -9.81" integrator="implicitfast" iterations="40" tolerance="1e-8"/>
 
   <visual>
     <global offwidth="1920" offheight="1080" fovy="55"/>

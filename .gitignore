@@ -1,5 +1,6 @@
 .venv/
 cpp/build/
+build_fw/
 __pycache__/
 *.py[cod]
 sim/_skywalker_ctrl*.so

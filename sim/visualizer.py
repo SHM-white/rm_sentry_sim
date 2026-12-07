@@ -28,7 +28,7 @@ def _add_line(
     p1: np.ndarray,
     width: float,
     rgba: tuple[float, float, float, float],
-    geom_type: int = int(mujoco.mjtGeom.mjGEOM_CAPSULE),
+    geom_type: int = int(mujoco.mjtGeom.mjGEOM_LINE),
 ) -> None:
     if scn.ngeom >= scn.maxgeom:
         return
@@ -41,7 +41,8 @@ def _add_line(
         _MAT_IDENTITY,
         np.asarray(rgba, dtype=np.float32),
     )
-    mujoco.mjv_connector(g, geom_type, float(width), np.asarray(p0, dtype=np.float64), np.asarray(p1, dtype=np.float64))
+    line_width = max(1.5, float(width) * 650.0) if geom_type == int(mujoco.mjtGeom.mjGEOM_LINE) else float(width)
+    mujoco.mjv_connector(g, geom_type, line_width, np.asarray(p0, dtype=np.float64), np.asarray(p1, dtype=np.float64))
     scn.ngeom += 1
 
 

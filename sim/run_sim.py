@@ -366,8 +366,8 @@ def run_simulation(args: argparse.Namespace) -> int:
                         pass
 
             if step_idx % udp_div == 0:
-                yaw_err = _wrap_rad(last_out.yaw_world_ref_rad - last_out.head_yaw_rad)
-                pitch_err = last_out.pitch_world_ref_rad - last_out.head_pitch_rad
+                yaw_err = _wrap_rad(last_out.target_yaw_raw_rad - last_out.head_yaw_rad)
+                pitch_err = last_out.target_pitch_raw_rad - last_out.head_pitch_rad
                 telemetry.publish(
                     {
                         "t": float(data.time),
@@ -375,12 +375,17 @@ def run_simulation(args: argparse.Namespace) -> int:
                         "head_pitch": float(last_out.head_pitch_rad),
                         "yaw_ref": float(last_out.yaw_world_ref_rad),
                         "pitch_ref": float(last_out.pitch_world_ref_rad),
+                        "yaw_target_raw": float(last_out.target_yaw_raw_rad),
+                        "pitch_target_raw": float(last_out.target_pitch_raw_rad),
                         "yaw_err": float(yaw_err),
                         "pitch_err": float(pitch_err),
                         "head_yaw_rate": float(last_out.head_yaw_rate_rad_s),
                         "head_pitch_rate": float(last_out.head_pitch_rate_rad_s),
                         "yaw_rate_ref": float(last_out.yaw_world_rate_rad_s),
                         "pitch_rate_ref": float(last_out.pitch_world_rate_rad_s),
+                        "big_yaw_pos": float(data.qpos[model.jnt_qposadr[big_yaw_jnt]]),
+                        "big_yaw_vel": float(data.qvel[model.jnt_dofadr[big_yaw_jnt]]),
+                        "big_yaw_intent": float(last_out.big_yaw_world_intent_rad_s),
                         "small_yaw_rel": float(data.qpos[model.jnt_qposadr[small_yaw_jnt]]),
                         "chassis_wz": float(data.qvel[5]),
                         "spin_cmd": float(last_out.spin_applied_rad_s),
@@ -417,11 +422,13 @@ def run_simulation(args: argparse.Namespace) -> int:
 
                 if now_wall - last_banner_t >= 2.0:
                     last_banner_t = now_wall
-                    yaw_err_deg = math.degrees(_wrap_rad(last_out.yaw_world_ref_rad - last_out.head_yaw_rad))
-                    pitch_err_deg = math.degrees(last_out.pitch_world_ref_rad - last_out.head_pitch_rad)
+                    yaw_err_deg = math.degrees(_wrap_rad(last_out.target_yaw_raw_rad - last_out.head_yaw_rad))
+                    pitch_err_deg = math.degrees(last_out.target_pitch_raw_rad - last_out.head_pitch_rad)
                     print(
                         f"[t={data.time:6.2f}s] yaw_err={yaw_err_deg:+6.2f}deg pitch_err={pitch_err_deg:+6.2f}deg "
-                        f"wz={data.qvel[5]:+5.2f} sy_rel={data.qpos[model.jnt_qposadr[small_yaw_jnt]]:+5.3f} "
+                        f"wz={data.qvel[5]:+5.2f} by_pos={data.qpos[model.jnt_qposadr[big_yaw_jnt]]:+6.2f} "
+                        f"by_vel={data.qvel[model.jnt_dofadr[big_yaw_jnt]]:+5.2f} "
+                        f"sy_rel={data.qpos[model.jnt_qposadr[small_yaw_jnt]]:+5.3f} "
                         f"ab_rx={last_out.ab_rx_frames} crc_err={last_out.ab_crc_errors}",
                         flush=True,
                     )
