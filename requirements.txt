@@ -1,0 +1,6 @@
+mujoco>=3.2
+pybind11>=2.12
+numpy>=1.26
+pyyaml>=6.0
+# Optional for sim/live_plot.py and tests/verify_all.py --plots:
+# matplotlib>=3.8

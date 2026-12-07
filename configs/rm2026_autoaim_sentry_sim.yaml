@@ -1,0 +1,12 @@
+# Drop-in gimbal serial overrides for running RM2026-AutoAim directly against the MuJoCo simulation
+# Usage: copy or merge com_port into RM2026-AutoAim/configs/sentry.yaml while sim/run_sim.py is running.
+com_port: "/tmp/rm_sentry_mpc"
+
+default_bullet_speed: 22.0
+fire_thresh: 0.0035
+max_yaw_acc: 50
+Q_yaw: [9e6, 0]
+R_yaw: [1]
+max_pitch_acc: 100
+Q_pitch: [9e6, 0]
+R_pitch: [1]

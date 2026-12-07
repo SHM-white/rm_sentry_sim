@@ -1,0 +1,221 @@
+<mujoco model="rm_sentry_dual_yaw">
+  <!--
+    RoboMaster Swerve Sentry Simulation Model (Dual-Yaw + Pitch)
+    Unified Coordinate Frame: Right-handed FLU (+X forward, +Y left, +Z up)
+    - big_yaw_joint:   +Z axis (CCW positive), DM-J4310 (+/-10 N*m)
+    - small_yaw_joint: +Z axis (CCW positive), GM6020  (+/-3 A, Kt=0.741 N*m/A), q=0 -> yaw_center=0.35 rad
+    - pitch_joint:     +Y axis (nose DOWN positive, matching ZYX Euler & AB vision), DM-J4310 (+/-10 N*m), q=0 -> horizontal (3.00 rad)
+    - Swerve modules:  FL (+0.2,+0.2), FR (+0.2,-0.2), RL (-0.2,+0.2), RR (-0.2,-0.2), wheel_radius=0.055 m
+  -->
+  <compiler angle="radian" coordinate="local" inertiafromgeom="false" autolimits="true"/>
+  <option timestep="0.0005" gravity="0 0 -9.81" integrator="RK4" iterations="50" tolerance="1e-10"/>
+
+  <visual>
+    <global offwidth="1920" offheight="1080" fovy="55"/>
+    <quality shadowsize="2048"/>
+    <map znear="0.02" zfar="80"/>
+    <rgba haze="0.15 0.18 0.22 1"/>
+  </visual>
+
+  <asset>
+    <texture name="skybox_tex" type="skybox" builtin="gradient" rgb1="0.12 0.16 0.22" rgb2="0.04 0.05 0.08" width="512" height="512"/>
+    <texture name="grid_tex" type="2d" builtin="checker" rgb1="0.22 0.24 0.28" rgb2="0.16 0.18 0.21" width="512" height="512" mark="edge" markrgb="0.35 0.40 0.48"/>
+    <material name="grid_mat" texture="grid_tex" texrepeat="15 15" texuniform="true" reflectance="0.15"/>
+    <material name="chassis_mat" rgba="0.20 0.23 0.27 1" specular="0.3" shininess="0.3"/>
+    <material name="armor_mat" rgba="0.12 0.14 0.18 1" specular="0.2" shininess="0.2"/>
+    <material name="wheel_mat" rgba="0.09 0.09 0.10 1" roughness="0.8"/>
+    <material name="big_yaw_mat" rgba="0.18 0.42 0.72 1" specular="0.4" shininess="0.4"/>
+    <material name="small_yaw_mat" rgba="0.85 0.50 0.15 1" specular="0.4" shininess="0.4"/>
+    <material name="pitch_mat" rgba="0.72 0.75 0.80 1" specular="0.6" shininess="0.6"/>
+    <material name="barrel_mat" rgba="0.15 0.16 0.19 1" specular="0.7" shininess="0.7"/>
+    <material name="accent_cyan" rgba="0.10 0.85 0.90 1"/>
+    <material name="accent_red" rgba="0.90 0.20 0.20 1"/>
+
+    <!--
+      SolidWorks STL Replacement Slots (uncomment and set meshdir when real CAD meshes are ready):
+      <mesh name="chassis_mesh" file="chassis.stl" scale="0.001 0.001 0.001"/>
+      <mesh name="big_yaw_mesh" file="big_yaw.stl" scale="0.001 0.001 0.001"/>
+      <mesh name="small_yaw_mesh" file="small_yaw.stl" scale="0.001 0.001 0.001"/>
+      <mesh name="pitch_mesh" file="pitch.stl" scale="0.001 0.001 0.001"/>
+    -->
+  </asset>
+
+  <default>
+    <geom contype="0" conaffinity="0" margin="0.001"/>
+    <joint damping="0.02" frictionloss="0.01"/>
+    <default class="wheel_tire">
+      <geom type="cylinder" size="0.055 0.020" euler="1.57079632679 0 0"
+            contype="1" conaffinity="1" condim="3" friction="1.15 0.01 0.002"
+            solref="0.008 1" solimp="0.9 0.95 0.001" material="wheel_mat"/>
+    </default>
+    <default class="steer_joint">
+      <joint type="hinge" axis="0 0 1" limited="false" damping="0.03" frictionloss="0.01" armature="0.005"/>
+    </default>
+    <default class="drive_joint">
+      <joint type="hinge" axis="0 1 0" limited="false" damping="0.015" frictionloss="0.008" armature="0.012"/>
+    </default>
+  </default>
+
+  <worldbody>
+    <light name="sun" pos="0 0 8" dir="0.15 -0.2 -1" diffuse="0.9 0.9 0.92" specular="0.3 0.3 0.3" castshadow="true"/>
+    <light name="fill" pos="-3 3 4" dir="0.4 -0.4 -0.8" diffuse="0.35 0.38 0.45" specular="0.1 0.1 0.1" castshadow="false"/>
+    <geom name="floor" type="plane" pos="0 0 0" size="25 25 0.1" material="grid_mat"
+          contype="1" conaffinity="1" condim="3" friction="1.15 0.01 0.002"/>
+
+    <!-- ==================== CHASSIS ==================== -->
+    <body name="chassis" pos="0 0 0.12">
+      <freejoint name="chassis_free"/>
+      <inertial pos="0 0 0.0" mass="10.5" diaginertia="0.28 0.28 0.42"/>
+      <site name="chassis_imu_site" pos="0 0 0.02" size="0.012" rgba="0.1 0.9 0.2 0.8"/>
+
+      <!-- Main chassis deck (placeholder for chassis_mesh) -->
+      <geom name="chassis_base" type="box" pos="0 0 0.0" size="0.22 0.22 0.032" material="chassis_mat"/>
+      <geom name="chassis_bumper_f" type="box" pos="0.235 0 -0.01" size="0.015 0.20 0.025" material="accent_red"/>
+      <geom name="chassis_bumper_l" type="box" pos="0 0.235 -0.01" size="0.20 0.015 0.025" material="armor_mat"/>
+      <geom name="chassis_bumper_r" type="box" pos="0 -0.235 -0.01" size="0.20 0.015 0.025" material="armor_mat"/>
+      <geom name="chassis_bumper_b" type="box" pos="-0.235 0 -0.01" size="0.015 0.20 0.025" material="armor_mat"/>
+      <!-- Forward arrow marker on chassis -->
+      <geom name="chassis_fwd_marker" type="box" pos="0.15 0 0.035" size="0.05 0.015 0.005" material="accent_cyan"/>
+
+      <!-- Swerve Module 0: FL (+0.2, +0.2) -->
+      <body name="fl_steer_body" pos="0.20 0.20 -0.045">
+        <inertial pos="0 0 0" mass="0.45" diaginertia="0.0008 0.0008 0.0010"/>
+        <joint name="fl_steer_joint" class="steer_joint"/>
+        <geom name="fl_steer_housing" type="cylinder" pos="0 0 0.015" size="0.035 0.015" material="armor_mat"/>
+        <body name="fl_wheel_body" pos="0 0 -0.020">
+          <inertial pos="0 0 0" mass="0.65" diaginertia="0.0009 0.0016 0.0009"/>
+          <joint name="fl_drive_joint" class="drive_joint"/>
+          <geom name="fl_wheel_geom" class="wheel_tire"/>
+          <geom name="fl_wheel_spoke" type="box" pos="0 0 0" size="0.045 0.022 0.008" material="accent_cyan"/>
+        </body>
+      </body>
+
+      <!-- Swerve Module 1: FR (+0.2, -0.2) -->
+      <body name="fr_steer_body" pos="0.20 -0.20 -0.045">
+        <inertial pos="0 0 0" mass="0.45" diaginertia="0.0008 0.0008 0.0010"/>
+        <joint name="fr_steer_joint" class="steer_joint"/>
+        <geom name="fr_steer_housing" type="cylinder" pos="0 0 0.015" size="0.035 0.015" material="armor_mat"/>
+        <body name="fr_wheel_body" pos="0 0 -0.020">
+          <inertial pos="0 0 0" mass="0.65" diaginertia="0.0009 0.0016 0.0009"/>
+          <joint name="fr_drive_joint" class="drive_joint"/>
+          <geom name="fr_wheel_geom" class="wheel_tire"/>
+          <geom name="fr_wheel_spoke" type="box" pos="0 0 0" size="0.045 0.022 0.008" material="accent_cyan"/>
+        </body>
+      </body>
+
+      <!-- Swerve Module 2: RL (-0.2, +0.2) -->
+      <body name="rl_steer_body" pos="-0.20 0.20 -0.045">
+        <inertial pos="0 0 0" mass="0.45" diaginertia="0.0008 0.0008 0.0010"/>
+        <joint name="rl_steer_joint" class="steer_joint"/>
+        <geom name="rl_steer_housing" type="cylinder" pos="0 0 0.015" size="0.035 0.015" material="armor_mat"/>
+        <body name="rl_wheel_body" pos="0 0 -0.020">
+          <inertial pos="0 0 0" mass="0.65" diaginertia="0.0009 0.0016 0.0009"/>
+          <joint name="rl_drive_joint" class="drive_joint"/>
+          <geom name="rl_wheel_geom" class="wheel_tire"/>
+          <geom name="rl_wheel_spoke" type="box" pos="0 0 0" size="0.045 0.022 0.008" material="accent_cyan"/>
+        </body>
+      </body>
+
+      <!-- Swerve Module 3: RR (-0.2, -0.2) -->
+      <body name="rr_steer_body" pos="-0.20 -0.20 -0.045">
+        <inertial pos="0 0 0" mass="0.45" diaginertia="0.0008 0.0008 0.0010"/>
+        <joint name="rr_steer_joint" class="steer_joint"/>
+        <geom name="rr_steer_housing" type="cylinder" pos="0 0 0.015" size="0.035 0.015" material="armor_mat"/>
+        <body name="rr_wheel_body" pos="0 0 -0.020">
+          <inertial pos="0 0 0" mass="0.65" diaginertia="0.0009 0.0016 0.0009"/>
+          <joint name="rr_drive_joint" class="drive_joint"/>
+          <geom name="rr_wheel_geom" class="wheel_tire"/>
+          <geom name="rr_wheel_spoke" type="box" pos="0 0 0" size="0.045 0.022 0.008" material="accent_cyan"/>
+        </body>
+      </body>
+
+      <!-- ==================== BIG YAW (CARRIER) ==================== -->
+      <body name="big_yaw" pos="0 0 0.14">
+        <inertial pos="0 0 0.04" mass="3.2" diaginertia="0.035 0.035 0.055"/>
+        <joint name="big_yaw_joint" type="hinge" axis="0 0 1" limited="false" damping="0.08" frictionloss="0.03" armature="0.02"/>
+        <site name="carrier_imu_site" pos="0 0 0.04" size="0.012" rgba="0.2 0.6 1.0 0.8"/>
+
+        <!-- Placeholder geometry for big_yaw_mesh -->
+        <geom name="big_yaw_pedestal" type="cylinder" pos="0 0 -0.04" size="0.08 0.065" material="big_yaw_mat"/>
+        <geom name="big_yaw_plate" type="box" pos="0 0 0.04" size="0.11 0.09 0.015" material="big_yaw_mat"/>
+        <geom name="big_yaw_fwd" type="box" pos="0.09 0 0.055" size="0.03 0.01 0.004" material="accent_cyan"/>
+
+        <!-- ==================== SMALL YAW ==================== -->
+        <body name="small_yaw" pos="0 0 0.12">
+          <inertial pos="0 0 0.04" mass="1.8" diaginertia="0.015 0.015 0.022"/>
+          <!-- Soft limits in calibration.hpp: [-0.2733, +0.9309] around center=0.35; mechanical stops at [-0.31, +0.97] -->
+          <joint name="small_yaw_joint" type="hinge" axis="0 0 1" limited="true" range="-0.31 0.97"
+                 damping="0.02" frictionloss="0.01" armature="0.008" solreflimit="0.004 1"/>
+
+          <!-- Placeholder geometry for small_yaw_mesh -->
+          <geom name="small_yaw_base" type="cylinder" pos="0 0 -0.02" size="0.055 0.04" material="small_yaw_mat"/>
+          <geom name="small_yaw_yoke_l" type="box" pos="0 0.072 0.05" size="0.028 0.012 0.06" material="small_yaw_mat"/>
+          <geom name="small_yaw_yoke_r" type="box" pos="0 -0.072 0.05" size="0.028 0.012 0.06" material="small_yaw_mat"/>
+
+          <!-- ==================== PITCH (GUN / CAMERA HEAD) ==================== -->
+          <body name="pitch" pos="0 0 0.10">
+            <!-- COM forward offset 0.085m * 1.1kg * 9.81 = 0.917 N*m gravity torque, matching k_gravity=0.92 N*m -->
+            <inertial pos="0.085 0 0" mass="1.1" diaginertia="0.008 0.018 0.018"/>
+            <!-- Software limits [2.60, 3.40] around horizontal 3.00 -> [-0.40, +0.40]; mechanical stops at [-0.44, +0.44] -->
+            <joint name="pitch_joint" type="hinge" axis="0 1 0" limited="true" range="-0.44 0.44"
+                   damping="0.03" frictionloss="0.01" armature="0.010" solreflimit="0.004 1"/>
+
+            <site name="imu_site" pos="0.06 0 0.035" size="0.010" rgba="1 0.2 0.2 0.9"/>
+            <site name="muzzle_site" pos="0.32 0 0.0" size="0.008" rgba="1 0.9 0.1 0.9"/>
+
+            <!-- Placeholder geometry for pitch_mesh -->
+            <geom name="pitch_cradle" type="box" pos="0.02 0 0" size="0.08 0.052 0.036" material="pitch_mat"/>
+            <geom name="pitch_barrel" type="cylinder" pos="0.18 0 0" euler="0 1.57079632679 0" size="0.014 0.14" material="barrel_mat"/>
+            <geom name="pitch_muzzle_brake" type="cylinder" pos="0.31 0 0" euler="0 1.57079632679 0" size="0.020 0.018" material="accent_cyan"/>
+            <geom name="pitch_camera_pod" type="box" pos="0.06 0 0.055" size="0.035 0.030 0.022" material="armor_mat"/>
+            <geom name="pitch_lens" type="cylinder" pos="0.098 0 0.055" euler="0 1.57079632679 0" size="0.014 0.006" material="accent_cyan"/>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <!-- Swerve Steer Motors (GM6020 current control, Kt=0.741 N*m/A, +/-2.0 A) -->
+    <motor name="fl_steer_motor" joint="fl_steer_joint" gear="0.741" ctrllimited="true" ctrlrange="-2.0 2.0"/>
+    <motor name="fr_steer_motor" joint="fr_steer_joint" gear="0.741" ctrllimited="true" ctrlrange="-2.0 2.0"/>
+    <motor name="rl_steer_motor" joint="rl_steer_joint" gear="0.741" ctrllimited="true" ctrlrange="-2.0 2.0"/>
+    <motor name="rr_steer_motor" joint="rr_steer_joint" gear="0.741" ctrllimited="true" ctrlrange="-2.0 2.0"/>
+
+    <!-- Swerve Drive Motors (M3508 current control, Kt_rotor=0.0156 * 19.203 = 0.300 N*m/A, +/-20.0 A) -->
+    <motor name="fl_drive_motor" joint="fl_drive_joint" gear="0.300" ctrllimited="true" ctrlrange="-20.0 20.0"/>
+    <motor name="fr_drive_motor" joint="fr_drive_joint" gear="0.300" ctrllimited="true" ctrlrange="-20.0 20.0"/>
+    <motor name="rl_drive_motor" joint="rl_drive_joint" gear="0.300" ctrllimited="true" ctrlrange="-20.0 20.0"/>
+    <motor name="rr_drive_motor" joint="rr_drive_joint" gear="0.300" ctrllimited="true" ctrlrange="-20.0 20.0"/>
+
+    <!-- Gimbal & Big-Yaw Motors -->
+    <motor name="big_yaw_motor" joint="big_yaw_joint" gear="1.0" ctrllimited="true" ctrlrange="-10.0 10.0"/>
+    <motor name="small_yaw_motor" joint="small_yaw_joint" gear="0.741" ctrllimited="true" ctrlrange="-3.0 3.0"/>
+    <motor name="pitch_motor" joint="pitch_joint" gear="1.0" ctrllimited="true" ctrlrange="-10.0 10.0"/>
+  </actuator>
+
+  <sensor>
+    <!-- Head CAN3 DM-IMU -->
+    <gyro name="head_imu_gyro" site="imu_site"/>
+    <accelerometer name="head_imu_accel" site="imu_site"/>
+    <framequat name="head_imu_quat" objtype="site" objname="imu_site"/>
+
+    <!-- Gimbal Onboard BMI088 (Big-Yaw Carrier) -->
+    <gyro name="carrier_imu_gyro" site="carrier_imu_site"/>
+    <accelerometer name="carrier_imu_accel" site="carrier_imu_site"/>
+    <framequat name="carrier_imu_quat" objtype="site" objname="carrier_imu_site"/>
+
+    <!-- Chassis Onboard BMI088 -->
+    <gyro name="chassis_imu_gyro" site="chassis_imu_site"/>
+    <accelerometer name="chassis_imu_accel" site="chassis_imu_site"/>
+    <framequat name="chassis_imu_quat" objtype="site" objname="chassis_imu_site"/>
+
+    <!-- Joint Encoders -->
+    <jointpos name="big_yaw_pos" joint="big_yaw_joint"/>
+    <jointvel name="big_yaw_vel" joint="big_yaw_joint"/>
+    <jointpos name="small_yaw_pos" joint="small_yaw_joint"/>
+    <jointvel name="small_yaw_vel" joint="small_yaw_joint"/>
+    <jointpos name="pitch_pos" joint="pitch_joint"/>
+    <jointvel name="pitch_vel" joint="pitch_joint"/>
+  </sensor>
+</mujoco>

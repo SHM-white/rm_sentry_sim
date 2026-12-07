@@ -1,0 +1,7 @@
+.venv/
+cpp/build/
+__pycache__/
+*.py[cod]
+sim/_skywalker_ctrl*.so
+tests/output/*.png
+*.csv

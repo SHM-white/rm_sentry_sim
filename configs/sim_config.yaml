@@ -1,0 +1,39 @@
+# MuJoCo RoboMaster Dual-Yaw Sentry Simulation Configuration
+model_path: "models/sentry.xml"
+autoaim_config_path: "/home/shm-white/RM2026-AutoAim/configs/sentry.yaml"
+
+rates:
+  physics_hz: 2000        # 0.5 ms MuJoCo RK4 step
+  control_hz: 1000        # 1.0 ms SkyWalker C++ closed-loop step
+  feedback_tx_hz: 200     # 5.0 ms AB feedback TX (matches vision_receiver.hpp feedback_period_us=5000)
+  mpc_hz: 100             # 10.0 ms TinyMPC upper-computer rate
+
+serial:
+  mcu_port: "/tmp/rm_sentry_mcu"
+  mpc_port: "/tmp/rm_sentry_mpc"
+  rx_delay_ms: 10.0       # MPC -> MCU FIFO latency (ms)
+  tx_delay_ms: 2.0        # MCU -> MPC telemetry latency (ms)
+
+imu_noise:
+  enabled: true
+  head_gyro_std_rad_s: 0.0025
+  head_gyro_bias_rad_s: [0.0008, -0.0006, 0.0005]
+  head_accel_std_m_s2: 0.03
+  carrier_gyro_std_rad_s: 0.0025
+  chassis_gyro_std_rad_s: 0.0030
+
+telemetry:
+  udp_enabled: true
+  udp_host: "127.0.0.1"
+  udp_port: 9870
+  udp_rate_hz: 200
+
+defaults:
+  mode: "mpc"             # mpc | fixed | cruise
+  traj: "rect"            # fixed | sine | rect | orbit
+  spin_enabled: false
+  ideal_kinematics: false
+  feedforward_enabled: true
+  soft_limits_enabled: true
+  fixed_yaw_rad: 0.60
+  fixed_pitch_rad: -0.15
