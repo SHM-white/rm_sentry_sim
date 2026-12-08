@@ -148,6 +148,7 @@ def main() -> int:
     parser.add_argument("--mpc-rate", type=float, default=100.0)
     parser.add_argument("--delay-ms", type=float, default=10.0, help="Vision serial RX FIFO delay (ms)")
     parser.add_argument("--no-noise", action="store_true")
+    parser.add_argument("--noise-scale", type=float, default=1.0, help="Scale factor for simulated IMU/encoder/backlash noise")
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--no-panel", action="store_true", help="Do not launch the isolated Tkinter Control Pad")
     parser.add_argument("--no-tty-keys", action="store_true", help="Disable terminal direct keyboard controls")
@@ -179,7 +180,7 @@ def main() -> int:
     mujoco.mj_forward(model, data)
     model.opt.timestep = 0.001  # 1000 Hz physics
 
-    hw = CanImuHwBridge(model, data, noise_enabled=not args.no_noise)
+    hw = CanImuHwBridge(model, data, noise_enabled=not args.no_noise, noise_scale=args.noise_scale)
     dr16 = Dr16Emulator(target_mode=args.start_mode)
     vis = SentryVisualizer(model, small_yaw_min_rel=-0.2733, small_yaw_max_rel=0.9309)
     telemetry = TelemetryPublisher(udp_host="127.0.0.1", udp_port=9870, udp_enabled=True)

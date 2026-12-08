@@ -11,6 +11,7 @@ Emulates over UDP + PTYs so unmodified sentry_gimbal & sentry_chassis ELFs run d
 
 from __future__ import annotations
 
+from collections import deque
 import math
 import socket
 import struct
@@ -78,14 +79,66 @@ def _encode_dm_fb(motor_id: int, enabled: bool, pos_rad: float, vel_rad_s: float
     return bytes((b0, b1, b2, b3, b4, b5, 35, 35))
 
 
+def _perturb_quat(q: np.ndarray, rot_vec: np.ndarray) -> np.ndarray:
+    """Right-multiply unit quaternion wxyz by small axis-angle noise vector (rad)."""
+    angle = float(np.linalg.norm(rot_vec))
+    if angle < 1e-12:
+        return q
+    half = 0.5 * angle
+    s = math.sin(half) / angle
+    dq = np.array([math.cos(half), rot_vec[0] * s, rot_vec[1] * s, rot_vec[2] * s], dtype=np.float64)
+    w1, x1, y1, z1 = float(q[0]), float(q[1]), float(q[2]), float(q[3])
+    w2, x2, y2, z2 = float(dq[0]), float(dq[1]), float(dq[2]), float(dq[3])
+    out = np.array(
+        [
+            w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+            w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+            w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+            w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
+        ],
+        dtype=np.float64,
+    )
+    n = float(np.linalg.norm(out))
+    return out / n if n > 1e-9 else q
+
+
 class CanImuHwBridge:
     """Bridges MuJoCo physics state <-> Zephyr sim_can & sim_imu UDP endpoints."""
 
-    def __init__(self, model: mujoco.MjModel, data: mujoco.MjData, noise_enabled: bool = True) -> None:
+    def __init__(
+        self,
+        model: mujoco.MjModel,
+        data: mujoco.MjData,
+        noise_enabled: bool = True,
+        noise_scale: float = 1.0,
+    ) -> None:
         self.model = model
         self.data = data
-        self.noise_enabled = noise_enabled
+        self.noise_enabled = noise_enabled and noise_scale > 0.0
+        self.noise_scale = max(0.0, float(noise_scale)) if self.noise_enabled else 0.0
         self.rng = np.random.default_rng(123)
+
+        # Turn-on sensor biases (small enough to pass stationary boot calibration)
+        self.head_gyro_bias = self.rng.normal(0.0, 0.004 * self.noise_scale, size=3) if self.noise_enabled else np.zeros(3)
+        self.car_gyro_bias = self.rng.normal(0.0, 0.002 * self.noise_scale, size=3) if self.noise_enabled else np.zeros(3)
+        self.ch_gyro_bias = self.rng.normal(0.0, 0.002 * self.noise_scale, size=3) if self.noise_enabled else np.zeros(3)
+
+        # Realistic bus & sensor pipeline latencies when noise is enabled:
+        # - CAN actuator command delay: 2 ms (2 ticks @ 1000 Hz)
+        # - Head CAN3 DM-IMU active-report pipeline delay: 4 ms (2 ticks @ 500 Hz)
+        self._cmd_delay_ticks = 2 if self.noise_enabled else 0
+        self._head_imu_delay_ticks = 2 if self.noise_enabled else 0
+        self._sy_cmd_q: deque[float] = deque([0.0] * self._cmd_delay_ticks, maxlen=max(1, self._cmd_delay_ticks))
+        self._pitch_mit_q: deque[tuple[float, float, float, float, float]] = deque(
+            [(0.0, 0.0, 0.0, 0.0, 0.0)] * self._cmd_delay_ticks, maxlen=max(1, self._cmd_delay_ticks)
+        )
+        self._head_imu_q: deque[tuple[np.ndarray, np.ndarray, np.ndarray]] = deque(
+            maxlen=max(1, self._head_imu_delay_ticks + 1)
+        )
+        self._head_imu_div = 0
+        # Pitch 1:10 planetary gearbox backlash state (output lags rotor across +/-0.002 rad play)
+        self._pitch_backlash_half = 0.002 * self.noise_scale if self.noise_enabled else 0.0
+        self._pitch_play_rad = 0.0
 
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("127.0.0.1", 15000))
@@ -235,17 +288,42 @@ class CanImuHwBridge:
             self.data.ctrl[self.act_steer[i]] = STEER_DIRS[i] * self.steer_cmd_a[i]
             self.data.ctrl[self.act_drive[i]] = WHEEL_DIRS[i] * self.drive_cmd_a[i]
 
-        # 2. Small Yaw
-        self.data.ctrl[self.act_sy] = SMALL_YAW_DIR * self.small_yaw_cmd_a
+        # 2. Small Yaw (with optional CAN command delay + current ripple)
+        if self._cmd_delay_ticks > 0:
+            self._sy_cmd_q.append(self.small_yaw_cmd_a)
+            sy_cmd = self._sy_cmd_q.popleft()
+        else:
+            sy_cmd = self.small_yaw_cmd_a
+        if self.noise_enabled and abs(sy_cmd) > 1e-4:
+            sy_cmd = _clamp(sy_cmd + float(self.rng.normal(0.0, 0.02 * self.noise_scale)), -3.0, 3.0)
+        self.data.ctrl[self.act_sy] = SMALL_YAW_DIR * sy_cmd
 
-        # 3. Pitch DM-J4310 MIT
+        # 3. Pitch DM-J4310 MIT (with optional CAN delay, noisy rotor velocity in kd, torque ripple & backlash)
         q_p = float(self.data.qpos[self.p_qpos])
         qd_p = float(self.data.qvel[self.p_qvel])
+        if self._cmd_delay_ticks > 0:
+            self._pitch_mit_q.append(self.pitch_mit)
+            pitch_mit_eff = self._pitch_mit_q.popleft()
+        else:
+            pitch_mit_eff = self.pitch_mit
         if self.pitch_enabled:
             enc_p = PITCH_HORIZ_RAD + PITCH_DIR * q_p
             enc_vp = PITCH_DIR * qd_p
-            p_des, v_des, kp, kd, t_ff = self.pitch_mit
+            if self.noise_enabled:
+                enc_vp += float(self.rng.normal(0.0, 0.04 * self.noise_scale))
+            p_des, v_des, kp, kd, t_ff = pitch_mit_eff
             trq_motor = _clamp(kp * (p_des - enc_p) + kd * (v_des - enc_vp) + t_ff, -10.0, 10.0)
+            if self.noise_enabled:
+                trq_motor = _clamp(trq_motor + float(self.rng.normal(0.0, 0.025 * self.noise_scale)), -10.0, 10.0)
+                if self._pitch_backlash_half > 0.0:
+                    # Simple passive play model: torque softens briefly when reversing across gear teeth play
+                    self._pitch_play_rad = _clamp(
+                        self._pitch_play_rad + trq_motor * dt_s * 0.04,
+                        -self._pitch_backlash_half,
+                        self._pitch_backlash_half,
+                    )
+                    if abs(self._pitch_play_rad) < self._pitch_backlash_half * 0.85:
+                        trq_motor *= 0.35
             self.pitch_last_trq = trq_motor
             self.data.ctrl[self.act_p] = PITCH_DIR * trq_motor
         else:
@@ -273,6 +351,9 @@ class CanImuHwBridge:
         # Gimbal CAN1: small_yaw (0x20B) + shooter dummy (0x201, 0x202, 0x204)
         q_sy = float(self.data.qpos[self.sy_qpos])
         qd_sy = float(self.data.qvel[self.sy_qvel])
+        if self.noise_enabled:
+            q_sy += float(self.rng.normal(0.0, 0.0005 * self.noise_scale))
+            qd_sy += float(self.rng.normal(0.0, 0.05 * self.noise_scale))
         sy_enc = SMALL_YAW_CENTER_RAD + SMALL_YAW_DIR * q_sy
         sy_ticks = int(round(SMALL_YAW_ZERO_TICKS + sy_enc * 8192.0 / TWO_PI)) % 8192
         sy_rpm = int(round(SMALL_YAW_DIR * qd_sy * 60.0 / TWO_PI))
@@ -284,15 +365,30 @@ class CanImuHwBridge:
         # Gimbal CAN2: pitch DM-J4310 (0x000)
         q_p = float(self.data.qpos[self.p_qpos])
         qd_p = float(self.data.qvel[self.p_qvel])
+        if self.noise_enabled:
+            q_p += float(self.rng.normal(0.0, 0.0006 * self.noise_scale))
+            qd_p += float(self.rng.normal(0.0, 0.035 * self.noise_scale))
         p_enc = PITCH_HORIZ_RAD + PITCH_DIR * q_p
         self._send_can(15012, 0, 2, 0x000, _encode_dm_fb(1, self.pitch_enabled, p_enc, PITCH_DIR * qd_p, self.pitch_last_trq))
 
         # Gimbal CAN3: Head DM-IMU (0x11) accel, gyro, quaternion
-        hq = self.data.sensordata[self.s_head_quat[0] : self.s_head_quat[1]]
-        hg = self.data.sensordata[self.s_head_gyro[0] : self.s_head_gyro[1]].copy()
-        ha = self.data.sensordata[self.s_head_acc[0] : self.s_head_acc[1]]
+        # With noise enabled: realistic 250 Hz active-report cadence, 4 ms pipeline delay,
+        # gyro/accel/quaternion noise + motor-effort-coupled structural vibration.
+        hq_raw = self.data.sensordata[self.s_head_quat[0] : self.s_head_quat[1]].copy()
+        hg_raw = self.data.sensordata[self.s_head_gyro[0] : self.s_head_gyro[1]].copy()
+        ha_raw = self.data.sensordata[self.s_head_acc[0] : self.s_head_acc[1]].copy()
         if self.noise_enabled:
-            hg += self.rng.normal(0.0, 0.0015, size=3)
+            vib = 0.004 * (abs(self.pitch_last_trq) + abs(self.small_yaw_cmd_a))
+            hg_raw += self.head_gyro_bias + self.rng.normal(0.0, (0.012 + vib) * self.noise_scale, size=3)
+            ha_raw += self.rng.normal(0.0, (0.15 + 0.08 * abs(self.pitch_last_trq)) * self.noise_scale, size=3)
+            hq_raw = _perturb_quat(hq_raw, self.rng.normal(0.0, 0.0012 * self.noise_scale, size=3))
+            self._head_imu_q.append((hq_raw, hg_raw, ha_raw))
+            if len(self._head_imu_q) > self._head_imu_delay_ticks:
+                hq, hg, ha = self._head_imu_q.popleft()
+            else:
+                hq, hg, ha = self._head_imu_q[0]
+        else:
+            hq, hg, ha = hq_raw, hg_raw, ha_raw
 
         def u16_vec(v, span, offset):
             return struct.pack(
@@ -302,24 +398,27 @@ class CanImuHwBridge:
                 _float_to_uint(float(v[2]), offset, offset + span, 16),
             )
 
-        self._send_can(15013, 0, 3, 0x11, bytes((1, 35)) + u16_vec(ha, 470.4, -235.2))
-        self._send_can(15013, 0, 3, 0x11, bytes((2, 35)) + u16_vec(hg, 69.76, -34.88))
+        # Real CAN3 DM-IMU active report runs ~250 Hz (every 2nd 500 Hz tick) when noise is enabled
+        self._head_imu_div += 1
+        if (not self.noise_enabled) or (self._head_imu_div % 2 == 0):
+            self._send_can(15013, 0, 3, 0x11, bytes((1, 35)) + u16_vec(ha, 470.4, -235.2))
+            self._send_can(15013, 0, 3, 0x11, bytes((2, 35)) + u16_vec(hg, 69.76, -34.88))
 
-        qw = _float_to_uint(float(hq[0]), -1.0, 1.0, 14)
-        qx = _float_to_uint(float(hq[1]), -1.0, 1.0, 14)
-        qy = _float_to_uint(float(hq[2]), -1.0, 1.0, 14)
-        qz = _float_to_uint(float(hq[3]), -1.0, 1.0, 14)
-        q_pkt = bytes((
-            4,
-            (qw >> 6) & 0xFF,
-            ((qw & 0x3F) << 2) | ((qx >> 12) & 0x03),
-            (qx >> 4) & 0xFF,
-            ((qx & 0x0F) << 4) | ((qy >> 10) & 0x0F),
-            (qy >> 2) & 0xFF,
-            ((qy & 0x03) << 6) | ((qz >> 8) & 0x3F),
-            qz & 0xFF,
-        ))
-        self._send_can(15013, 0, 3, 0x11, q_pkt)
+            qw = _float_to_uint(float(hq[0]), -1.0, 1.0, 14)
+            qx = _float_to_uint(float(hq[1]), -1.0, 1.0, 14)
+            qy = _float_to_uint(float(hq[2]), -1.0, 1.0, 14)
+            qz = _float_to_uint(float(hq[3]), -1.0, 1.0, 14)
+            q_pkt = bytes((
+                4,
+                (qw >> 6) & 0xFF,
+                ((qw & 0x3F) << 2) | ((qx >> 12) & 0x03),
+                (qx >> 4) & 0xFF,
+                ((qx & 0x0F) << 4) | ((qy >> 10) & 0x0F),
+                (qy >> 2) & 0xFF,
+                ((qy & 0x03) << 6) | ((qz >> 8) & 0x3F),
+                qz & 0xFF,
+            ))
+            self._send_can(15013, 0, 3, 0x11, q_pkt)
 
         # Chassis CAN1: Steer GM6020 (FL=0x205, FR=0x208, RL=0x206, RR=0x207)
         steer_fb_ids = (0x205, 0x208, 0x206, 0x207)
@@ -346,12 +445,14 @@ class CanImuHwBridge:
 
         # UDP BMI088 IMUs (carrier=15030, chassis=15031)
         cg = self.data.sensordata[self.s_car_gyro[0] : self.s_car_gyro[1]].copy()
-        ca = self.data.sensordata[self.s_car_acc[0] : self.s_car_acc[1]]
+        ca = self.data.sensordata[self.s_car_acc[0] : self.s_car_acc[1]].copy()
         bg = self.data.sensordata[self.s_ch_gyro[0] : self.s_ch_gyro[1]].copy()
-        ba = self.data.sensordata[self.s_ch_acc[0] : self.s_ch_acc[1]]
+        ba = self.data.sensordata[self.s_ch_acc[0] : self.s_ch_acc[1]].copy()
         if self.noise_enabled:
-            cg += self.rng.normal(0.0, 0.0015, size=3)
-            bg += self.rng.normal(0.0, 0.0015, size=3)
+            cg += self.car_gyro_bias + self.rng.normal(0.0, 0.005 * self.noise_scale, size=3)
+            ca += self.rng.normal(0.0, 0.08 * self.noise_scale, size=3)
+            bg += self.ch_gyro_bias + self.rng.normal(0.0, 0.005 * self.noise_scale, size=3)
+            ba += self.rng.normal(0.0, 0.08 * self.noise_scale, size=3)
         try:
             self.sock.sendto(struct.pack("<7f", float(ca[0]), float(ca[1]), float(ca[2]), float(cg[0]), float(cg[1]), float(cg[2]), 35.0), ("127.0.0.1", 15030))
             self.sock.sendto(struct.pack("<7f", float(ba[0]), float(ba[1]), float(ba[2]), float(bg[0]), float(bg[1]), float(bg[2]), 35.0), ("127.0.0.1", 15031))
