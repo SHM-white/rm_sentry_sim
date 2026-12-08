@@ -1,0 +1,24 @@
+config RM_SENTRY_HIL_MUJOCO
+    bool "Enable rm_sentry_sim MuJoCo HIL simulation drivers"
+    depends on BOARD_NATIVE_SIM
+    select RM_SENTRY_HIL_CAN if CAN
+    select RM_SENTRY_HIL_IMU if SENSOR
+    help
+      Enable UDP-backed simulated CAN and IMU drivers for MuJoCo HIL on native_sim,
+      decoupled from skywalker_code so any firmware branch (main/dev) can be built unmodified.
+
+config RM_SENTRY_HIL_CAN
+    bool "rm_sentry_sim simulated UDP CAN controller driver"
+    depends on RM_SENTRY_HIL_MUJOCO && CAN
+    default y if RM_SENTRY_HIL_MUJOCO && CAN
+
+config RM_SENTRY_HIL_CAN_MAX_FILTERS
+    int "Maximum RX filters per simulated CAN controller"
+    depends on RM_SENTRY_HIL_CAN
+    default 16
+    range 4 32
+
+config RM_SENTRY_HIL_IMU
+    bool "rm_sentry_sim simulated UDP IMU sensor driver"
+    depends on RM_SENTRY_HIL_MUJOCO && SENSOR
+    default y if RM_SENTRY_HIL_MUJOCO && SENSOR

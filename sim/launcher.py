@@ -1,0 +1,727 @@
+#!/usr/bin/env python3
+"""
+Interactive GUI & Terminal Launcher for rm_sentry_sim.
+
+Eliminates memorizing CLI flags: choose firmware branch (main / dev / worktree),
+simulation mode (Real Zephyr HIL vs Direct C++), startup mode, TinyMPC trajectory,
+serial delay, and toggles interactively. Automatically builds/switches firmware
+when needed and manages clean start/stop lifecycle.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import queue
+import signal
+import subprocess
+import sys
+import threading
+from pathlib import Path
+from typing import Any
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+SKYWALKER_CODE = Path(os.environ.get("SKYWALKER_CODE", "/home/shm-white/skywalker_ws/skywalker_code"))
+BUILD_FW = PROJECT_ROOT / "build_fw"
+META_FILE = BUILD_FW / "firmware_meta.json"
+PREFS_FILE = BUILD_FW / "launcher_prefs.json"
+
+DEFAULT_PREFS: dict[str, Any] = {
+    "sim_type": "hil",
+    "fw_ref": "main",
+    "hil_mode": "manual",
+    "sim_mode": "mpc",
+    "with_mpc": True,
+    "traj": "rect",
+    "delay_ms": 10,
+    "spin": True,
+    "ideal": False,
+    "live_plot": False,
+    "use_panel": True,
+    "use_noise": True,
+    "fw_logs": False,
+    "force_rebuild": False,
+}
+
+
+def _git_info(ref: str) -> tuple[str, str]:
+    """Return (full_sha, 'short_sha subject') for a skywalker_code ref (read-only)."""
+    if not SKYWALKER_CODE.is_dir():
+        return "", "(skywalker_code 未找到)"
+    target = "HEAD" if ref == "worktree" else ref
+    try:
+        full = subprocess.check_output(
+            ["git", "-C", str(SKYWALKER_CODE), "rev-parse", "--verify", f"{target}^{{commit}}"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+        summary = subprocess.check_output(
+            ["git", "-C", str(SKYWALKER_CODE), "log", "-1", "--format=%h %s", full],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+        if ref == "worktree":
+            return f"{full}+worktree", f"{summary} [worktree]"
+        return full, summary
+    except (OSError, subprocess.CalledProcessError):
+        return "", "(引用不存在)"
+
+
+def _read_built_meta() -> dict[str, Any]:
+    if META_FILE.is_file():
+        try:
+            data = json.loads(META_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+        except (OSError, json.JSONDecodeError):
+            pass
+    return {}
+
+
+def _hil_binaries_exist() -> bool:
+    return (
+        (BUILD_FW / "sentry_gimbal" / "zephyr" / "zephyr.exe").is_file()
+        and (BUILD_FW / "sentry_chassis" / "zephyr" / "zephyr.exe").is_file()
+    )
+
+
+def _sim_extension_exists() -> bool:
+    return any((PROJECT_ROOT / "sim").glob("_skywalker_ctrl*.so"))
+
+
+def _needs_build(sim_type: str, fw_ref: str, force_rebuild: bool) -> tuple[bool, str]:
+    if force_rebuild:
+        return True, "已勾选强制重新编译"
+    target_full, _ = _git_info(fw_ref)
+    if sim_type == "hil":
+        if not _hil_binaries_exist():
+            return True, "未找到已编译的双板固件"
+        meta = _read_built_meta()
+        built_full = str(meta.get("full_sha", ""))
+        if not target_full or built_full != target_full:
+            return True, f"已编译版本 ({meta.get('ref', '?')}@{meta.get('sha', '?')}) 与所选 {fw_ref} 不一致"
+        return False, "固件已是所选版本，可直接启动"
+    else:
+        if not _sim_extension_exists():
+            return True, "未找到 _skywalker_ctrl 扩展"
+        sha_file = BUILD_FW / "src" / ".git_archive_sha"
+        if fw_ref == "worktree":
+            return True, "worktree 模式将重新编译扩展"
+        cur_sha = sha_file.read_text(encoding="utf-8").strip() if sha_file.is_file() else ""
+        if not target_full or cur_sha != target_full:
+            return True, f"当前 C++ 扩展源码与所选 {fw_ref} 不一致"
+        return False, "C++ 扩展已是所选版本，可直接启动"
+
+
+def _load_prefs() -> dict[str, Any]:
+    prefs = dict(DEFAULT_PREFS)
+    if PREFS_FILE.is_file():
+        try:
+            saved = json.loads(PREFS_FILE.read_text(encoding="utf-8"))
+            if isinstance(saved, dict):
+                prefs.update(saved)
+        except (OSError, json.JSONDecodeError):
+            pass
+    return prefs
+
+
+def _save_prefs(prefs: dict[str, Any]) -> None:
+    try:
+        BUILD_FW.mkdir(parents=True, exist_ok=True)
+        PREFS_FILE.write_text(json.dumps(prefs, indent=2, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _build_cmd(sim_type: str, fw_ref: str, force_rebuild: bool) -> list[str]:
+    if sim_type == "hil":
+        cmd = ["bash", str(PROJECT_ROOT / "scripts" / "build_firmware.sh"), "--ref", fw_ref]
+        if force_rebuild:
+            cmd.append("-p")
+        return cmd
+    return ["bash", str(PROJECT_ROOT / "scripts" / "setup.sh"), "--ref", fw_ref, "--skip-pip"]
+
+
+def _run_cmd(prefs: dict[str, Any], from_gui: bool) -> list[str]:
+    py = sys.executable
+    if prefs["sim_type"] == "hil":
+        cmd = [
+            py,
+            str(PROJECT_ROOT / "sim" / "run_hil.py"),
+            "--start-mode",
+            str(prefs["hil_mode"]),
+            "--traj",
+            str(prefs["traj"]),
+            "--delay-ms",
+            str(prefs["delay_ms"]),
+        ]
+        if prefs["with_mpc"]:
+            cmd.append("--with-mpc")
+        if not prefs["use_noise"]:
+            cmd.append("--no-noise")
+        if not prefs["use_panel"]:
+            cmd.append("--no-panel")
+        if prefs["fw_logs"]:
+            cmd.append("--fw-logs")
+        if from_gui:
+            cmd.append("--no-tty-keys")
+        return cmd
+
+    cmd = [
+        py,
+        str(PROJECT_ROOT / "sim" / "run_sim.py"),
+        "--mode",
+        str(prefs["sim_mode"]),
+        "--traj",
+        str(prefs["traj"]),
+        "--delay-ms",
+        str(prefs["delay_ms"]),
+    ]
+    if prefs["with_mpc"]:
+        cmd.append("--with-mpc")
+    if prefs["spin"]:
+        cmd.append("--spin")
+    if prefs["ideal"]:
+        cmd.append("--ideal")
+    if prefs["live_plot"]:
+        cmd.append("--live-plot")
+    if not prefs["use_noise"]:
+        cmd.append("--no-noise")
+    if not prefs["use_panel"]:
+        cmd.append("--no-panel")
+    if from_gui:
+        cmd.append("--no-tty-keys")
+    return cmd
+
+
+def _run_gui() -> int:
+    import tkinter as tk
+    from tkinter import scrolledtext, ttk
+
+    prefs = _load_prefs()
+
+    root = tk.Tk()
+    root.title("SkyWalker 哨兵 MuJoCo 仿真启动器")
+    root.configure(bg="#161b22")
+    root.minsize(700, 650)
+
+    style = ttk.Style(root)
+    try:
+        style.theme_use("clam")
+    except tk.TclError:
+        pass
+
+    bg_root = "#161b22"
+    bg_card = "#21262d"
+    bg_ctrl = "#2d333b"
+    fg_main = "#e6edf3"
+    fg_muted = "#8b949e"
+    accent = "#1f6feb"
+    green = "#238636"
+    red = "#da3633"
+
+    style.configure("Card.TLabelframe", background=bg_card, foreground="#58a6ff", bordercolor="#30363d")
+    style.configure("Card.TLabelframe.Label", background=bg_card, foreground="#58a6ff", font=("Sans", 10, "bold"))
+    style.configure("TFrame", background=bg_card)
+    style.configure("Root.TFrame", background=bg_root)
+    style.configure("TLabel", background=bg_card, foreground=fg_main, font=("Sans", 9))
+    style.configure("Muted.TLabel", background=bg_card, foreground=fg_muted, font=("Sans", 9))
+    style.configure("TRadiobutton", background=bg_card, foreground=fg_main, font=("Sans", 9))
+    style.map("TRadiobutton", background=[("active", bg_ctrl)])
+    style.configure("TCheckbutton", background=bg_card, foreground=fg_main, font=("Sans", 9))
+    style.map("TCheckbutton", background=[("active", bg_ctrl)])
+
+    container = ttk.Frame(root, style="Root.TFrame", padding=12)
+    container.pack(fill="both", expand=True)
+
+    # ---- Variables ----
+    sim_type_var = tk.StringVar(value=str(prefs["sim_type"]))
+    fw_ref_var = tk.StringVar(value=str(prefs["fw_ref"]))
+    hil_mode_var = tk.StringVar(value=str(prefs["hil_mode"]))
+    sim_mode_var = tk.StringVar(value=str(prefs["sim_mode"]))
+    with_mpc_var = tk.BooleanVar(value=bool(prefs["with_mpc"]))
+    traj_var = tk.StringVar(value=str(prefs["traj"]))
+    delay_var = tk.IntVar(value=int(prefs["delay_ms"]))
+    spin_var = tk.BooleanVar(value=bool(prefs["spin"]))
+    ideal_var = tk.BooleanVar(value=bool(prefs["ideal"]))
+    live_plot_var = tk.BooleanVar(value=bool(prefs["live_plot"]))
+    use_panel_var = tk.BooleanVar(value=bool(prefs["use_panel"]))
+    use_noise_var = tk.BooleanVar(value=bool(prefs["use_noise"]))
+    fw_logs_var = tk.BooleanVar(value=bool(prefs["fw_logs"]))
+    force_rebuild_var = tk.BooleanVar(value=bool(prefs["force_rebuild"]))
+
+    status_var = tk.StringVar(value="就绪")
+    built_info_var = tk.StringVar(value="")
+    build_hint_var = tk.StringVar(value="")
+
+    # ---- Section 1: Firmware Branch ----
+    fw_card = ttk.Labelframe(container, text=" 1. 电控固件分支 (只读导出，不改动 skywalker_code 工作区) ", style="Card.TLabelframe", padding=10)
+    fw_card.pack(fill="x", pady=(0, 8))
+
+    ttk.Label(fw_card, textvariable=built_info_var, foreground="#3fb950", font=("Monospace", 9, "bold")).pack(anchor="w")
+    ttk.Label(fw_card, textvariable=build_hint_var, style="Muted.TLabel").pack(anchor="w", pady=(2, 6))
+
+    ref_row = ttk.Frame(fw_card)
+    ref_row.pack(fill="x")
+    for ref_key, label_prefix in [("main", "main 分支"), ("dev", "dev 分支"), ("worktree", "本地 worktree")]:
+        _, summary = _git_info(ref_key)
+        short_desc = summary if len(summary) <= 58 else summary[:55] + "..."
+        ttk.Radiobutton(
+            ref_row,
+            text=f"{label_prefix}  —  {short_desc}",
+            value=ref_key,
+            variable=fw_ref_var,
+        ).pack(anchor="w", pady=1)
+
+    ttk.Checkbutton(fw_card, text="启动前强制重新编译 (-p)", variable=force_rebuild_var).pack(anchor="w", pady=(4, 0))
+
+    # ---- Section 2: Simulation Mode ----
+    mode_card = ttk.Labelframe(container, text=" 2. 仿真引擎模式 ", style="Card.TLabelframe", padding=10)
+    mode_card.pack(fill="x", pady=(0, 8))
+
+    mode_row = ttk.Frame(mode_card)
+    mode_row.pack(fill="x")
+    ttk.Radiobutton(
+        mode_row,
+        text="双板实固件 HIL（推荐，真实 Zephyr sentry_gimbal + sentry_chassis）",
+        value="hil",
+        variable=sim_type_var,
+    ).pack(anchor="w", pady=1)
+    ttk.Radiobutton(
+        mode_row,
+        text="直连 C++ 控制器（run_sim.py + _skywalker_ctrl）",
+        value="sim",
+        variable=sim_type_var,
+    ).pack(anchor="w", pady=1)
+
+    # ---- Section 3: Parameters ----
+    param_card = ttk.Labelframe(container, text=" 3. 初始档位与仿真参数 ", style="Card.TLabelframe", padding=10)
+    param_card.pack(fill="x", pady=(0, 8))
+
+    # HIL-only sub-frame
+    hil_sub = ttk.Frame(param_card)
+    ttk.Label(hil_sub, text="HIL 初始遥控档位：").pack(side="left")
+    for mk, ml in [
+        ("manual", "手动 (Manual)"),
+        ("cruise_spin", "巡航+小陀螺"),
+        ("cruise", "巡航"),
+        ("nav", "导航+自瞄"),
+        ("safe", "安全档"),
+    ]:
+        ttk.Radiobutton(hil_sub, text=ml, value=mk, variable=hil_mode_var).pack(side="left", padx=4)
+
+    # Direct-Sim-only sub-frame
+    sim_sub = ttk.Frame(param_card)
+    sim_row1 = ttk.Frame(sim_sub)
+    sim_row1.pack(fill="x")
+    ttk.Label(sim_row1, text="直连初始模式：").pack(side="left")
+    for mk, ml in [("mpc", "视觉 MPC"), ("fixed", "定点目标"), ("cruise", "巡航扫描")]:
+        ttk.Radiobutton(sim_row1, text=ml, value=mk, variable=sim_mode_var).pack(side="left", padx=6)
+    sim_row2 = ttk.Frame(sim_sub)
+    sim_row2.pack(fill="x", pady=(4, 0))
+    ttk.Checkbutton(sim_row2, text="启动即开变速小陀螺", variable=spin_var).pack(side="left", padx=(0, 12))
+    ttk.Checkbutton(sim_row2, text="理想运动学 (--ideal)", variable=ideal_var).pack(side="left", padx=(0, 12))
+    ttk.Checkbutton(sim_row2, text="实时波形窗口 (--live-plot)", variable=live_plot_var).pack(side="left")
+
+    # Shared vision / trajectory row
+    vis_row = ttk.Frame(param_card)
+    vis_row.pack(fill="x", pady=(6, 4))
+    ttk.Checkbutton(vis_row, text="启用内置 TinyMPC 模拟自瞄（取消则接入 RM2026-AutoAim）", variable=with_mpc_var).pack(anchor="w")
+
+    traj_row = ttk.Frame(param_card)
+    traj_row.pack(fill="x", pady=2)
+    ttk.Label(traj_row, text="目标轨迹：").pack(side="left")
+    for tk_key, tk_lbl in [("rect", "矩形 (rect)"), ("sine", "正弦 (sine)"), ("orbit", "圆周 (orbit)"), ("fixed", "定点 (fixed)")]:
+        ttk.Radiobutton(traj_row, text=tk_lbl, value=tk_key, variable=traj_var).pack(side="left", padx=5)
+
+    delay_row = ttk.Frame(param_card)
+    delay_row.pack(fill="x", pady=(4, 2))
+    delay_lbl_var = tk.StringVar(value=f"视觉串口延迟：{delay_var.get()} ms")
+    ttk.Label(delay_row, textvariable=delay_lbl_var, width=20).pack(side="left")
+    delay_scale = tk.Scale(
+        delay_row,
+        from_=0,
+        to=50,
+        resolution=5,
+        orient="horizontal",
+        variable=delay_var,
+        showvalue=False,
+        bg=bg_card,
+        fg=fg_main,
+        highlightthickness=0,
+        troughcolor=bg_ctrl,
+        activebackground=accent,
+        command=lambda v: delay_lbl_var.set(f"视觉串口延迟：{int(float(v))} ms"),
+    )
+    delay_scale.pack(side="left", fill="x", expand=True, padx=6)
+
+    opts_row = ttk.Frame(param_card)
+    opts_row.pack(fill="x", pady=(4, 0))
+    ttk.Checkbutton(opts_row, text="自动弹出零冲突控制面板（推荐）", variable=use_panel_var).pack(side="left", padx=(0, 12))
+    ttk.Checkbutton(opts_row, text="启用 IMU 噪声", variable=use_noise_var).pack(side="left", padx=(0, 12))
+    fw_logs_chk = ttk.Checkbutton(opts_row, text="输出固件日志", variable=fw_logs_var)
+    fw_logs_chk.pack(side="left")
+
+    # ---- Action Buttons ----
+    btn_row = ttk.Frame(container, style="Root.TFrame")
+    btn_row.pack(fill="x", pady=(2, 8))
+
+    def _collect_prefs() -> dict[str, Any]:
+        return {
+            "sim_type": sim_type_var.get(),
+            "fw_ref": fw_ref_var.get(),
+            "hil_mode": hil_mode_var.get(),
+            "sim_mode": sim_mode_var.get(),
+            "with_mpc": bool(with_mpc_var.get()),
+            "traj": traj_var.get(),
+            "delay_ms": int(delay_var.get()),
+            "spin": bool(spin_var.get()),
+            "ideal": bool(ideal_var.get()),
+            "live_plot": bool(live_plot_var.get()),
+            "use_panel": bool(use_panel_var.get()),
+            "use_noise": bool(use_noise_var.get()),
+            "fw_logs": bool(fw_logs_var.get()),
+            "force_rebuild": bool(force_rebuild_var.get()),
+        }
+
+    # ---- Log Console ----
+    log_card = ttk.Labelframe(container, text=" 运行与编译日志 ", style="Card.TLabelframe", padding=6)
+    log_card.pack(fill="both", expand=True)
+
+    log_box = scrolledtext.ScrolledText(
+        log_card,
+        height=11,
+        bg="#0d1117",
+        fg="#c9d1d9",
+        insertbackground="#c9d1d9",
+        font=("Monospace", 9),
+        relief="flat",
+        state="disabled",
+    )
+    log_box.pack(fill="both", expand=True)
+
+    status_bar = tk.Label(container, textvariable=status_var, bg=bg_root, fg="#58a6ff", anchor="w", font=("Monospace", 9))
+    status_bar.pack(fill="x", pady=(6, 0))
+
+    log_q: queue.Queue[str] = queue.Queue()
+    state_lock = threading.Lock()
+    active_proc: list[subprocess.Popen[str] | None] = [None]
+    worker_busy = [False]
+
+    def _enqueue_log(line: str) -> None:
+        log_q.put(line)
+
+    def _refresh_status_labels(*_args: Any) -> None:
+        st = sim_type_var.get()
+        if st == "hil":
+            sim_sub.pack_forget()
+            hil_sub.pack(fill="x", before=vis_row)
+            fw_logs_chk.configure(state="normal")
+        else:
+            hil_sub.pack_forget()
+            sim_sub.pack(fill="x", before=vis_row)
+            fw_logs_chk.configure(state="disabled")
+
+        meta = _read_built_meta()
+        if _hil_binaries_exist() and meta:
+            built_info_var.set(f"当前已编译 HIL 固件：{meta.get('ref', '?')} @ {meta.get('sha', '?')}  (时间: {meta.get('built_at', '-')})")
+        elif _hil_binaries_exist():
+            built_info_var.set("当前已编译 HIL 固件：存在（无版本元数据）")
+        else:
+            built_info_var.set("当前已编译 HIL 固件：尚未编译")
+
+        need, reason = _needs_build(st, fw_ref_var.get(), bool(force_rebuild_var.get()))
+        build_hint_var.set(("▶ 将自动编译：" if need else "✓ ") + reason)
+
+    sim_type_var.trace_add("write", _refresh_status_labels)
+    fw_ref_var.trace_add("write", _refresh_status_labels)
+    force_rebuild_var.trace_add("write", _refresh_status_labels)
+
+    def _set_buttons(busy: bool) -> None:
+        btn_start.configure(state="disabled" if busy else "normal")
+        btn_build.configure(state="disabled" if busy else "normal")
+        btn_stop.configure(state="normal" if busy else "disabled")
+
+    def _terminate_active() -> None:
+        with state_lock:
+            p = active_proc[0]
+        if p is not None and p.poll() is None:
+            _enqueue_log("\n[LAUNCHER] 正在停止当前任务...\n")
+            try:
+                os.killpg(os.getpgid(p.pid), signal.SIGTERM)
+            except (OSError, ProcessLookupError):
+                try:
+                    p.terminate()
+                except OSError:
+                    pass
+
+    def _run_subprocess_streaming(cmd: list[str], stage_name: str) -> int:
+        _enqueue_log(f"\n[LAUNCHER] >>> {stage_name}: {' '.join(cmd)}\n")
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                cwd=str(PROJECT_ROOT),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+                start_new_session=True,
+            )
+        except OSError as exc:
+            _enqueue_log(f"[LAUNCHER] 启动失败: {exc}\n")
+            return 1
+
+        with state_lock:
+            active_proc[0] = proc
+
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            _enqueue_log(line)
+        rc = proc.wait()
+        with state_lock:
+            active_proc[0] = None
+        return rc
+
+    def _launch_worker(build_only: bool) -> None:
+        p = _collect_prefs()
+        _save_prefs(p)
+        try:
+            need, reason = _needs_build(p["sim_type"], p["fw_ref"], p["force_rebuild"])
+            if build_only or need:
+                root.after(0, lambda: status_var.set(f"正在编译 {p['fw_ref']} ({reason})..."))
+                bcmd = _build_cmd(p["sim_type"], p["fw_ref"], p["force_rebuild"])
+                rc = _run_subprocess_streaming(bcmd, f"编译 {p['fw_ref']}")
+                if rc != 0:
+                    _enqueue_log(f"[LAUNCHER] 编译失败 (exit={rc})\n")
+                    root.after(0, lambda: status_var.set(f"编译失败 (exit={rc})"))
+                    return
+                _enqueue_log("[LAUNCHER] 编译完成！\n")
+                root.after(0, _refresh_status_labels)
+                if build_only:
+                    root.after(0, lambda: status_var.set("编译完成，可随时启动仿真"))
+                    return
+
+            root.after(0, lambda: status_var.set(f"仿真运行中 ({p['sim_type'].upper()} | {p['fw_ref']})..."))
+            rcmd = _run_cmd(p, from_gui=True)
+            rc = _run_subprocess_streaming(rcmd, "启动仿真")
+            _enqueue_log(f"[LAUNCHER] 仿真已退出 (exit={rc})\n")
+            root.after(0, lambda: status_var.set(f"已停止 (exit={rc})，可修改参数后重新启动"))
+        finally:
+            worker_busy[0] = False
+            root.after(0, lambda: _set_buttons(False))
+            root.after(0, _refresh_status_labels)
+
+    def _on_start(build_only: bool = False) -> None:
+        if worker_busy[0]:
+            return
+        worker_busy[0] = True
+        _set_buttons(True)
+        threading.Thread(target=_launch_worker, args=(build_only,), daemon=True).start()
+
+    btn_start = tk.Button(
+        btn_row,
+        text="🚀 启动仿真",
+        command=lambda: _on_start(False),
+        bg=green,
+        fg="#ffffff",
+        activebackground="#2ea043",
+        activeforeground="#ffffff",
+        font=("Sans", 10, "bold"),
+        relief="flat",
+        padx=18,
+        pady=8,
+    )
+    btn_start.pack(side="left", padx=(0, 8))
+
+    btn_build = tk.Button(
+        btn_row,
+        text="🔨 仅编译所选分支",
+        command=lambda: _on_start(True),
+        bg=accent,
+        fg="#ffffff",
+        activebackground="#388bfd",
+        activeforeground="#ffffff",
+        font=("Sans", 10, "bold"),
+        relief="flat",
+        padx=14,
+        pady=8,
+    )
+    btn_build.pack(side="left", padx=(0, 8))
+
+    btn_stop = tk.Button(
+        btn_row,
+        text="⏹ 停止当前任务",
+        command=_terminate_active,
+        bg=red,
+        fg="#ffffff",
+        activebackground="#f85149",
+        activeforeground="#ffffff",
+        font=("Sans", 10, "bold"),
+        relief="flat",
+        padx=14,
+        pady=8,
+        state="disabled",
+    )
+    btn_stop.pack(side="left")
+
+    def _clear_log() -> None:
+        log_box.configure(state="normal")
+        log_box.delete("1.0", "end")
+        log_box.configure(state="disabled")
+
+    tk.Button(
+        btn_row,
+        text="清空日志",
+        command=_clear_log,
+        bg=bg_ctrl,
+        fg=fg_main,
+        activebackground="#444c56",
+        activeforeground="#ffffff",
+        font=("Sans", 9),
+        relief="flat",
+        padx=10,
+        pady=8,
+    ).pack(side="right")
+
+    def _drain_logs() -> None:
+        chunks: list[str] = []
+        for _ in range(120):
+            try:
+                chunks.append(log_q.get_nowait())
+            except queue.Empty:
+                break
+        if chunks:
+            log_box.configure(state="normal")
+            log_box.insert("end", "".join(chunks))
+            log_box.see("end")
+            log_box.configure(state="disabled")
+        root.after(80, _drain_logs)
+
+    def _on_close() -> None:
+        _save_prefs(_collect_prefs())
+        _terminate_active()
+        root.destroy()
+
+    root.protocol("WM_DELETE_WINDOW", _on_close)
+    _refresh_status_labels()
+    root.after(80, _drain_logs)
+    root.mainloop()
+    return 0
+
+
+def _ask_choice(prompt: str, options: list[tuple[str, str]], default_key: str) -> str:
+    print(f"\n{prompt}")
+    default_idx = 1
+    for i, (key, label) in enumerate(options, 1):
+        mark = " (默认)" if key == default_key else ""
+        if key == default_key:
+            default_idx = i
+        print(f"  [{i}] {label}{mark}")
+    while True:
+        raw = input(f"请选择 [1-{len(options)}] (直接回车={default_idx}): ").strip()
+        if not raw:
+            return default_key
+        if raw.isdigit():
+            idx = int(raw)
+            if 1 <= idx <= len(options):
+                return options[idx - 1][0]
+        print("输入无效，请重新输入。")
+
+
+def _ask_yes_no(prompt: str, default: bool) -> bool:
+    hint = "Y/n" if default else "y/N"
+    raw = input(f"{prompt} [{hint}]: ").strip().lower()
+    if not raw:
+        return default
+    return raw in ("y", "yes", "1")
+
+
+def _run_tui() -> int:
+    prefs = _load_prefs()
+    print("=" * 68)
+    print("  SkyWalker 哨兵 MuJoCo 仿真 — 交互式终端启动器")
+    print("=" * 68)
+    meta = _read_built_meta()
+    if _hil_binaries_exist() and meta:
+        print(f"当前已编译 HIL 固件: {meta.get('ref', '?')} @ {meta.get('sha', '?')}")
+
+    main_desc = _git_info("main")[1]
+    dev_desc = _git_info("dev")[1]
+    prefs["fw_ref"] = _ask_choice(
+        "1) 选择电控固件分支:",
+        [
+            ("main", f"main  — {main_desc}"),
+            ("dev", f"dev   — {dev_desc}"),
+            ("worktree", "worktree (skywalker_code 当前本地代码)"),
+        ],
+        str(prefs["fw_ref"]),
+    )
+    prefs["sim_type"] = _ask_choice(
+        "2) 选择仿真模式:",
+        [
+            ("hil", "双板实固件 HIL (真实 Zephyr sentry_gimbal + sentry_chassis)"),
+            ("sim", "直连 C++ 控制器 (run_sim.py)"),
+        ],
+        str(prefs["sim_type"]),
+    )
+    if prefs["sim_type"] == "hil":
+        prefs["hil_mode"] = _ask_choice(
+            "3) 选择 HIL 启动档位:",
+            [
+                ("manual", "手动档 (Manual)"),
+                ("cruise_spin", "巡航+小陀螺 (Cruise+Spin)"),
+                ("cruise", "巡航 (Cruise)"),
+                ("nav", "导航+自瞄 (Nav+AutoAim)"),
+                ("safe", "安全档 (Safe)"),
+            ],
+            str(prefs["hil_mode"]),
+        )
+    else:
+        prefs["sim_mode"] = _ask_choice(
+            "3) 选择直连仿真模式:",
+            [("mpc", "视觉 MPC"), ("fixed", "定点目标"), ("cruise", "巡航扫描")],
+            str(prefs["sim_mode"]),
+        )
+        prefs["spin"] = _ask_yes_no("启动即开小陀螺?", bool(prefs["spin"]))
+
+    prefs["with_mpc"] = _ask_yes_no("启用内置 TinyMPC 模拟自瞄?", bool(prefs["with_mpc"]))
+    if prefs["with_mpc"]:
+        prefs["traj"] = _ask_choice(
+            "4) 选择自瞄目标轨迹:",
+            [("rect", "矩形 (rect)"), ("sine", "正弦 (sine)"), ("orbit", "圆周 (orbit)"), ("fixed", "定点 (fixed)")],
+            str(prefs["traj"]),
+        )
+
+    need, reason = _needs_build(prefs["sim_type"], prefs["fw_ref"], False)
+    force = False
+    if need:
+        print(f"\n[提示] 需要编译：{reason}")
+    else:
+        force = _ask_yes_no("固件已是所选版本，是否强制重新编译?", False)
+    prefs["force_rebuild"] = force
+    _save_prefs(prefs)
+
+    if need or force:
+        rc = subprocess.call(_build_cmd(prefs["sim_type"], prefs["fw_ref"], force), cwd=str(PROJECT_ROOT))
+        if rc != 0:
+            return rc
+
+    cmd = _run_cmd(prefs, from_gui=False)
+    print(f"\n[启动] {' '.join(cmd)}\n")
+    return subprocess.call(cmd, cwd=str(PROJECT_ROOT))
+
+
+def main() -> int:
+    has_display = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    force_tui = "--tui" in sys.argv
+    if has_display and not force_tui:
+        try:
+            return _run_gui()
+        except Exception as exc:
+            print(f"[launcher] GUI 不可用 ({exc})，自动切换终端交互菜单...", file=sys.stderr)
+    return _run_tui()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

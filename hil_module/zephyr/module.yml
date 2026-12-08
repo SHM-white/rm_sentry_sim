@@ -1,0 +1,6 @@
+name: "rm_sentry_hil"
+build:
+  kconfig: Kconfig
+  cmake: .
+  settings:
+    dts_root: .

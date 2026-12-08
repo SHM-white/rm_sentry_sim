@@ -21,7 +21,11 @@
 #include <robotics/chassis/spin_speed_profile.hpp>
 #include <robotics/execution/big_yaw_heading_follower.hpp>
 #include <robotics/gimbal/dual_yaw_motion_allocator.hpp>
+#if SKYWALKER_HAS_HEAD_IMU_VISION
 #include <robotics/gimbal/head_imu_vision_controller.hpp>
+#else
+#include <robotics/gimbal/inertial_gimbal.hpp>
+#endif
 #include <robotics/swerve/swerve_chassis.hpp>
 #include <robotics/vehicle/big_yaw_profile.hpp>
 #include <robotics/vehicle/calibration.hpp>
@@ -155,10 +159,15 @@ public:
           dual_yaw_limited_(veh::dualYawAllocatorConfig()),
           dual_yaw_unlimited_(makeUnlimitedDualYawConfig()),
           heading_follower_(veh::bigYawHeadingFollowerConfig()),
+#if SKYWALKER_HAS_HEAD_IMU_VISION
           vision_ctrl_limited_(veh::sentryVisionImuConfig()),
           vision_ctrl_unlimited_(makeUnlimitedVisionConfig(true)),
           vision_ctrl_limited_noff_(makeNoFfVisionConfig(false)),
           vision_ctrl_unlimited_noff_(makeNoFfVisionConfig(true)),
+#else
+          inertial_limited_(veh::sentryInertialConfig()),
+          inertial_unlimited_(makeUnlimitedInertialConfig()),
+#endif
           yaw_motor_cfg_(veh::yawMotorConfig()),
           pitch_motor_cfg_(veh::pitchMotorConfig()) {
         init();
@@ -177,11 +186,16 @@ public:
         pitch_ext_init_ = false;
         small_yaw_pos_init_ = false;
         pitch_pos_init_ = false;
+        vision_pos_seeded_ = false;
         big_yaw_init_ = false;
         cruise_initialized_ = false;
         prev_mode_ = -1;
         prev_limits_ = true;
         seq_ = 1;
+#if !SKYWALKER_HAS_HEAD_IMU_VISION
+        (void)inertial_limited_.suspend(1000ULL, WaitReason::Command);
+        (void)inertial_unlimited_.suspend(1000ULL, WaitReason::Command);
+#endif
 
         control_slew_rate_reset(&big_yaw_slew_, 0.0f);
         control_pid_reset(&big_yaw_pid_state_, 0.0f);
@@ -229,10 +243,15 @@ public:
         if (in.mode != prev_mode_ || in.soft_limits_enabled != prev_limits_) {
             dual_yaw_limited_.reset();
             dual_yaw_unlimited_.reset();
+#if !SKYWALKER_HAS_HEAD_IMU_VISION
+            (void)inertial_limited_.suspend(now_us, WaitReason::Command);
+            (void)inertial_unlimited_.suspend(now_us, WaitReason::Command);
+#endif
             small_yaw_ext_init_ = false;
             pitch_ext_init_ = false;
             small_yaw_pos_init_ = false;
             pitch_pos_init_ = false;
+            vision_pos_seeded_ = false;
             cruise_initialized_ = false;
             prev_mode_ = in.mode;
             prev_limits_ = in.soft_limits_enabled;
@@ -420,6 +439,7 @@ public:
 
         // 6. Small-Yaw & Pitch Control
         if (use_vision_pipeline) {
+#if SKYWALKER_HAS_HEAD_IMU_VISION
             const auto &vctrl = selectVisionController(in.soft_limits_enabled, in.feedforward_enabled);
             HeadImuVisionInputs vin{};
             vin.head_yaw_rad = head_euler.yaw;
@@ -456,6 +476,92 @@ public:
                     pitch_ext_state_, pitch_ext_init_, pitch_motor_cfg_.external_velocity, vout.pitch_input, dt);
                 out.pitch_torque_nm = veh::pitch.direction * pitch_effort_motor;
             }
+#else
+            // main branch vision pipeline: InertialGimbalAdapter + geometric pitch catch-up
+            // feeding the cascaded PositionMotor position/velocity loops.
+            auto &ictrl = in.soft_limits_enabled ? inertial_limited_ : inertial_unlimited_;
+            InertialGimbalInputs iin{};
+            iin.head.state = imu::State::Running;
+            iin.head.fresh_mask = imu::Orientation | imu::Gyro;
+            iin.head.sample.reference = veh::head_reference;
+            iin.head.sample.attitude_quality = imu::AttitudeQuality::Tracking;
+            iin.head.sample.orientation = {q_head, {now_us, seq_, true}};
+            iin.head.sample.gyro_rad_s = {{in.head_gyro[0], in.head_gyro[1], in.head_gyro[2]}, {now_us, seq_, true}};
+
+            iin.yaw.feedback_fresh = true;
+            iin.yaw.position_reference_valid = true;
+            iin.yaw.feedback.position_rad = small_yaw_enc;
+            iin.yaw.feedback.velocity_rad_s = small_yaw_enc_vel;
+            iin.yaw.feedback.valid = motor::FeedbackPosition | motor::FeedbackVelocity;
+            iin.yaw.feedback.timestamp_ms = now_ms;
+
+            iin.pitch.feedback_fresh = true;
+            iin.pitch.position_reference_valid = true;
+            iin.pitch.feedback.position_rad = pitch_enc;
+            iin.pitch.feedback.velocity_rad_s = pitch_enc_vel;
+            iin.pitch.feedback.valid = motor::FeedbackPosition | motor::FeedbackVelocity;
+            iin.pitch.feedback.timestamp_ms = now_ms;
+
+            iin.command.mode = GimbalMode::Rate;
+            iin.command.source = ControlSource::Vision;
+            iin.command.stamp = {now_ms, seq_, true};
+            iin.source_stamp = {now_us, seq_, true};
+            iin.prerequisites_ready = true;
+            iin.yaw_reference_valid = true;
+            iin.yaw_reference_rad = yaw_world_ref;
+            iin.yaw_reference_rate_rad_s = in.feedforward_enabled ? yaw_world_rate : 0.0f;
+
+            const auto iout = ictrl.update(iin, now_us);
+            if (!vision_pos_seeded_ || alloc.joint_reseed_requested) {
+                vision_yaw_joint_target_rad_ = small_yaw_enc;
+                vision_pitch_joint_target_rad_ = pitch_enc;
+                vision_pos_seeded_ = true;
+            }
+
+            float yaw_jrate = iout.yaw_output_valid ? iout.command.yaw_rate_rad_s : 0.0f;
+            if (alloc.joint_rate_valid && in.soft_limits_enabled)
+                yaw_jrate = std::clamp(yaw_jrate, -alloc.outward_budget_neg_rad_s, alloc.outward_budget_pos_rad_s);
+            vision_yaw_joint_target_rad_ += yaw_jrate * dt;
+            if (in.soft_limits_enabled)
+                vision_yaw_joint_target_rad_ =
+                    std::clamp(vision_yaw_joint_target_rad_, veh::yaw_min_rad, veh::yaw_max_rad);
+
+            const auto yaw_pose = core::multiply(
+                q_head,
+                core::fromEuler({0.0f, -veh::pitch.direction * (pitch_enc - veh::vision_pitch_horizontal_rad), 0.0f}));
+            const float cp = std::cos(target_pitch_rad);
+            const core::Vec3 world_ray{cp * std::cos(target_yaw_rad), cp * std::sin(target_yaw_rad),
+                                       -std::sin(target_pitch_rad)};
+            const auto joint_ray = core::rotate(core::conjugate(yaw_pose), world_ray);
+            const float p_lo =
+                in.soft_limits_enabled ? veh::pitch_min_rad : (veh::vision_pitch_horizontal_rad - 1.2f);
+            const float p_hi =
+                in.soft_limits_enabled ? veh::pitch_max_rad : (veh::vision_pitch_horizontal_rad + 1.2f);
+            const float pitch_geom_target = std::clamp(
+                veh::vision_pitch_horizontal_rad +
+                    veh::pitch.direction * std::atan2(-joint_ray.z, std::hypot(joint_ray.x, joint_ray.y)),
+                p_lo, p_hi);
+            const float pitch_jrate = std::clamp((pitch_geom_target - vision_pitch_joint_target_rad_) / dt,
+                                                 -veh::manual_max_gimbal_pitch_rate_rad_s,
+                                                 veh::manual_max_gimbal_pitch_rate_rad_s);
+            vision_pitch_joint_target_rad_ = std::clamp(vision_pitch_joint_target_rad_ + pitch_jrate * dt, p_lo, p_hi);
+
+            auto yaw_pos_cfg = yaw_motor_cfg_.loop;
+            if (!in.feedforward_enabled)
+                yaw_pos_cfg.velocity_feedforward_gain = 0.0f;
+            const float yaw_effort =
+                stepPositionLoop(small_yaw_pos_state_, small_yaw_pos_init_, yaw_pos_cfg, vision_yaw_joint_target_rad_,
+                                 small_yaw_enc, small_yaw_enc_vel, yaw_jrate, 0.0f, dt);
+            out.small_yaw_current_a = veh::small_yaw.direction * yaw_effort;
+
+            auto pitch_pos_cfg = pitch_motor_cfg_.loop;
+            if (!in.feedforward_enabled)
+                pitch_pos_cfg.velocity_feedforward_gain = 0.0f;
+            const float pitch_effort_motor =
+                stepPositionLoop(pitch_pos_state_, pitch_pos_init_, pitch_pos_cfg, vision_pitch_joint_target_rad_,
+                                 pitch_enc, pitch_enc_vel, pitch_jrate, 0.0f, dt, head_euler.pitch);
+            out.pitch_torque_nm = veh::pitch.direction * pitch_effort_motor;
+#endif
         } else {
             // CruiseScan cascaded joint position loop
             const float yaw_jrate = alloc.joint_rate_valid
@@ -474,9 +580,10 @@ public:
                                                       yaw_jrate, 0.0f, dt);
             out.small_yaw_current_a = veh::small_yaw.direction * yaw_effort;
 
-            // Reuse external-velocity gravity model for pitch position loop in cruise mode
             auto pitch_pos_cfg = pitch_motor_cfg_.loop;
+#if SKYWALKER_HAS_HEAD_IMU_VISION
             pitch_pos_cfg.velocity.regulator.feedforward = pitch_motor_cfg_.external_velocity.regulator.feedforward;
+#endif
             const float pitch_effort_motor =
                 stepPositionLoop(pitch_pos_state_, pitch_pos_init_, pitch_pos_cfg, cruise_pitch_target_rad_, pitch_enc,
                                  pitch_enc_vel, cruise_pitch_rate, 0.0f, dt, head_euler.pitch);
@@ -561,6 +668,7 @@ private:
         return c;
     }
 
+#if SKYWALKER_HAS_HEAD_IMU_VISION
     static HeadImuVisionController::Config makeUnlimitedVisionConfig(bool ff) {
         auto c = veh::sentryVisionImuConfig();
         c.yaw_min_rad = veh::yaw_center_rad - kPi;
@@ -612,6 +720,16 @@ private:
         state = next;
         return std::clamp(vout.effort_command, -cfg.effort_abs_max, cfg.effort_abs_max);
     }
+#else
+    static InertialGimbalAdapter::Config makeUnlimitedInertialConfig() {
+        auto c = veh::sentryInertialConfig();
+        c.yaw.min_angle_rad = veh::yaw_center_rad - kPi;
+        c.yaw.max_angle_rad = veh::yaw_center_rad + kPi;
+        c.pitch.min_angle_rad = veh::vision_pitch_horizontal_rad - 1.2f;
+        c.pitch.max_angle_rad = veh::vision_pitch_horizontal_rad + 1.2f;
+        return c;
+    }
+#endif
 
     static float stepPositionLoop(control_motor_position_state &state, bool &initialized,
                                   const control_motor_position_config &cfg, float target_rad, float meas_rad,
@@ -638,10 +756,15 @@ private:
     DualYawMotionAllocator dual_yaw_limited_;
     DualYawMotionAllocator dual_yaw_unlimited_;
     BigYawWorldHeadingFollower heading_follower_;
+#if SKYWALKER_HAS_HEAD_IMU_VISION
     HeadImuVisionController vision_ctrl_limited_;
     HeadImuVisionController vision_ctrl_unlimited_;
     HeadImuVisionController vision_ctrl_limited_noff_;
     HeadImuVisionController vision_ctrl_unlimited_noff_;
+#else
+    InertialGimbalAdapter inertial_limited_;
+    InertialGimbalAdapter inertial_unlimited_;
+#endif
     control::PositionMotor::Config yaw_motor_cfg_;
     control::PositionMotor::Config pitch_motor_cfg_;
 
@@ -657,11 +780,14 @@ private:
     bool pitch_ext_init_ = false;
     bool small_yaw_pos_init_ = false;
     bool pitch_pos_init_ = false;
+    bool vision_pos_seeded_ = false;
     bool big_yaw_init_ = false;
     bool cruise_initialized_ = false;
 
     float hold_yaw_rad_ = 0.0f;
     float hold_pitch_rad_ = 0.0f;
+    float vision_yaw_joint_target_rad_ = veh::yaw_center_rad;
+    float vision_pitch_joint_target_rad_ = veh::vision_pitch_horizontal_rad;
     float cruise_yaw_joint_target_rad_ = veh::yaw_center_rad;
     float cruise_pitch_target_rad_ = veh::vision_pitch_horizontal_rad;
     float cruise_pitch_dir_ = 1.0f;
@@ -675,6 +801,11 @@ private:
 
 PYBIND11_MODULE(_skywalker_ctrl, m) {
     m.doc() = "SkyWalker Zephyr C/C++ sentry dual-yaw + swerve control module (compiled from skywalker_code)";
+#if SKYWALKER_HAS_HEAD_IMU_VISION
+    m.attr("CONTROL_BACKEND") = "dev_head_imu_vision";
+#else
+    m.attr("CONTROL_BACKEND") = "main_inertial_gimbal";
+#endif
 
     m.attr("MODE_VISION_MPC") = static_cast<int>(SimControlMode::VisionMpc);
     m.attr("MODE_FIXED_TARGET") = static_cast<int>(SimControlMode::FixedTarget);

@@ -2,18 +2,30 @@
 
 MuJoCo closed-loop simulation environment at `/home/shm-white/rm_sentry_sim`, running **both real Zephyr firmware binaries** (`sentry_gimbal` + `sentry_chassis` from `/home/shm-white/skywalker_ws/skywalker_code` compiled for `native_sim/native/64`) directly against MuJoCo physics and `/home/shm-white/RM2026-AutoAim` over virtual serial PTYs.
 
-Whenever you edit `skywalker_code`, run `bash scripts/build_firmware.sh` — the simulation and real STM32 firmware execute the exact same `applications/sentry_gimbal/src/main.cpp` and `applications/sentry_chassis/src/main.cpp`!
+The MuJoCo HIL Zephyr drivers live in `hil_module/` inside this repository, so `build_firmware.sh` and `setup.sh` can build **unmodified `main`, `dev`, or any git ref** of `skywalker_code` via read-only `git archive` without modifying the `skywalker_code` working tree.
 
-## 1. Initialization & Firmware Build
+## 0. One-Click Interactive Launcher (Recommended — Zero CLI Flags)
+
+```bash
+cd ~/rm_sentry_sim
+./start.sh
+```
+
+Opens a graphical interactive launcher (or falls back to an interactive terminal menu over SSH) where you can choose the firmware branch (`main` / `dev` / `worktree`), HIL vs Direct C++ mode, startup RC mode, TinyMPC trajectory, serial delay, and start/stop or rebuild firmware with one click.
+
+## 1. Manual CLI Initialization & Firmware Build (Optional)
 
 ```bash
 cd ~/rm_sentry_sim
 
-# Install Python deps & optional pybind11 bridge
-bash scripts/setup.sh
+# Build _skywalker_ctrl C++ extension from skywalker_code 'main' (or --ref dev / --ref worktree)
+bash scripts/setup.sh --ref main
 
-# Compile real Zephyr sentry_gimbal & sentry_chassis ELFs for native_sim
-bash scripts/build_firmware.sh
+# Compile real Zephyr sentry_gimbal & sentry_chassis ELFs from 'main' (default)
+bash scripts/build_firmware.sh --ref main
+
+# Switch back to 'dev' anytime for A/B comparison:
+# bash scripts/build_firmware.sh --ref dev
 ```
 
 ## 2. Run Full Dual-Board Firmware HIL Simulation (Recommended)
@@ -21,24 +33,34 @@ bash scripts/build_firmware.sh
 ```bash
 cd ~/rm_sentry_sim
 
-# Launch real sentry_gimbal + sentry_chassis + MuJoCo + TinyMPC (Cruise+Spin+AutoAim after 2.2s IMU calibration)
+# Launch real sentry_gimbal + sentry_chassis + MuJoCo + TinyMPC + floating Control Pad
 .venv/bin/python sim/run_hil.py --with-mpc --traj rect --delay-ms 10
 
-# Start directly in Manual mode (WASD + IJKL + T spin + F fire)
+# Start directly in Manual mode
 .venv/bin/python sim/run_hil.py --start-mode manual
 ```
 
-### HIL Viewer Hotkeys (Full Behavior Control via Real DR16 + CommandArbiter)
-| Key | Action |
-|---|---|
-| `1` / `2` / `3` / `4` / `5` | Switch RC Mode: `Safe` / `Manual` / `Nav+AutoAim` / `Cruise` / `Cruise+Spin` |
-| `W` / `A` / `S` / `D` | Toggle Chassis Forward / Left / Back / Right (in `Manual` mode) |
-| `I` / `K` / `J` / `L` | Toggle Gimbal Pitch / Yaw manual rate (in `Manual` mode) |
-| `T` | Toggle Top-Spin (`Manual` right-Down or `Cruise` <-> `Cruise+Spin`) |
-| `F` | Toggle Fire / Friction wheels (`Manual` mode) |
-| `P` / `Space` | Pause / Resume physics |
-| `R` | Reset physics |
-| `[` / `]` | Decrease / Increase Vision serial RX FIFO delay by 5 ms |
+### Zero-Conflict Controls (Why MuJoCo shortcuts no longer interfere)
+
+MuJoCo's 3D viewer permanently reserves `A-Z`, `0-5`, `Space`, `[`, `]`, `Left/Right`, and `F1-F5`. To prevent wireframe/floor-hide/inertia-box/camera conflicts, `run_hil.py` and `run_sim.py` provide **three conflict-free control paths** simultaneously:
+
+1. **Floating Control Pad Window (Recommended, auto-launched; disable with `--no-panel`)**:
+   - Focus the Control Pad window or click its buttons — **zero MuJoCo shortcut interference**!
+   - Supports true **press-and-hold** `WASD` (chassis) and `IJKL` / Arrow keys (gimbal aim), plus `1-5`, `T` (Spin), `F` (Fire), `X` (Stop All), `Space`/`P` (Pause), `R` (Reset), `[`/`]` (Vision delay).
+2. **Terminal Direct Keys (focus the launching terminal; disable with `--no-tty-keys`)**:
+   - Same familiar keys (`1-5`, `WASD`, `IJKL`, `X`/`0` Stop, `T`, `F`, `Space`/`P`, `R`, `[`/`]`) without touching the MuJoCo window.
+3. **MuJoCo 3D Window (Strictly Conflict-Free Keys Only)**:
+
+| 3D Window Key | HIL Action (`run_hil.py`) | Direct Sim Action (`run_sim.py`) |
+|---|---|---|
+| `F6` / `F7` / `F8` / `F9` / `F10` | `Safe` / `Manual` / `Nav` / `Cruise` / `Cruise+Spin` | `Mode` / `Spin` / `FF` / `Limits` / `Ideal/Real` |
+| `6` / `7` | Toggle Spin / Toggle Fire | Toggle Spin / Toggle Feedforward |
+| `8` / `9` | Vision delay `-5ms` / `+5ms` | Vision delay `-5ms` / `+5ms` |
+| `F11` / `F12` | Pause-Resume / Reset physics | Pause-Resume / Reset physics |
+| `Numpad 8/2/4/6` | Chassis Forward / Back / Left / Right | Chassis Forward / Back / Left / Right |
+| `Numpad 7/9` & `Up/Down` (or `KP +/-`) | Gimbal Yaw Left/Right & Pitch Up/Down | — |
+| `Numpad 5` / `Delete` / `End` | Stop all manual motion & aim | Stop chassis motion |
+| `Numpad 0` / `Numpad .` | Toggle Spin / Toggle Fire | — |
 
 ## 3. Connect Real `RM2026-AutoAim` Upper Computer
 Run `sim/run_hil.py` without `--with-mpc` and set `com_port: "/tmp/rm_sentry_mpc"` in `RM2026-AutoAim/configs/sentry.yaml` (see `configs/rm2026_autoaim_sentry_sim.yaml`). Navigation commands can likewise be sent to `/tmp/rm_sentry_nav`.

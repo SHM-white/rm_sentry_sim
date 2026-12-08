@@ -6,39 +6,147 @@ SKYWALKER_WS="${SKYWALKER_WS:-/home/shm-white/skywalker_ws}"
 SKYWALKER_CODE="${SKYWALKER_CODE:-${SKYWALKER_WS}/skywalker_code}"
 WEST="${SKYWALKER_WS}/.venv/bin/west"
 BUILD_ROOT="${ROOT_DIR}/build_fw"
+HIL_MODULE_DIR="${ROOT_DIR}/hil_module"
+SKYWALKER_REF="${SKYWALKER_REF:-main}"
+FORCE_PRISTINE=0
+
+usage() {
+  cat <<EOF
+Usage: $(basename "$0") [--ref <git-ref|worktree>] [-p|--pristine]
+  --ref <ref>    Build skywalker_code from a git ref via read-only git archive (default: main).
+                 Pass '--ref worktree' to compile the live working tree in ${SKYWALKER_CODE}.
+  -p, --pristine Force pristine Zephyr rebuild.
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -p|--pristine)
+      FORCE_PRISTINE=1
+      shift
+      ;;
+    --ref)
+      SKYWALKER_REF="${2:?--ref requires an argument}"
+      shift 2
+      ;;
+    --ref=*)
+      SKYWALKER_REF="${1#*=}"
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "ERROR: Unknown argument: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
 
 if [ ! -x "${WEST}" ]; then
   echo "ERROR: west not found at ${WEST}" >&2
   exit 1
 fi
 
-PRISTINE_FLAG=""
-if [ "${1:-}" = "-p" ] || [ ! -f "${BUILD_ROOT}/sentry_gimbal/build.ninja" ] || [ ! -f "${BUILD_ROOT}/sentry_chassis/build.ninja" ]; then
-  PRISTINE_FLAG="-p always"
+if [ ! -d "${SKYWALKER_CODE}" ]; then
+  echo "ERROR: skywalker_code not found at ${SKYWALKER_CODE}" >&2
+  exit 1
 fi
 
 mkdir -p "${BUILD_ROOT}"
+META_FILE="${BUILD_ROOT}/firmware_meta.json"
+PREV_FULL_SHA=""
+if [ -f "${META_FILE}" ]; then
+  PREV_FULL_SHA="$(sed -n 's/.*"full_sha"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${META_FILE}" | head -n 1 || true)"
+fi
 
-echo "[build_firmware] Building sentry_gimbal (native_sim/native/64)..."
+if [ "${SKYWALKER_REF}" = "worktree" ]; then
+  SRC_DIR="${SKYWALKER_CODE}"
+  RESOLVED_FULL="$(git -C "${SKYWALKER_CODE}" rev-parse HEAD)+worktree"
+  RESOLVED_SHA="$(git -C "${SKYWALKER_CODE}" rev-parse --short HEAD)+worktree"
+  echo "[build_firmware] Using live working tree: ${SRC_DIR} (${RESOLVED_SHA})"
+else
+  RESOLVED_FULL="$(git -C "${SKYWALKER_CODE}" rev-parse --verify "${SKYWALKER_REF}^{commit}")"
+  RESOLVED_SHA="$(git -C "${SKYWALKER_CODE}" rev-parse --short "${RESOLVED_FULL}")"
+  SRC_DIR="${BUILD_ROOT}/src"
+  CURRENT_ARCHIVE_SHA=""
+  if [ -f "${SRC_DIR}/.git_archive_sha" ]; then
+    CURRENT_ARCHIVE_SHA="$(cat "${SRC_DIR}/.git_archive_sha")"
+  fi
+  if [ "${FORCE_PRISTINE}" = "1" ] || [ "${CURRENT_ARCHIVE_SHA}" != "${RESOLVED_FULL}" ] || [ ! -d "${SRC_DIR}/applications/sentry_gimbal" ]; then
+    echo "[build_firmware] Exporting read-only archive of skywalker_code '${SKYWALKER_REF}' (${RESOLVED_SHA}) -> ${SRC_DIR}"
+    rm -rf "${SRC_DIR}"
+    mkdir -p "${SRC_DIR}"
+    git -C "${SKYWALKER_CODE}" archive "${RESOLVED_FULL}" | tar -x -C "${SRC_DIR}"
+    printf '%s\n' "${RESOLVED_FULL}" > "${SRC_DIR}/.git_archive_sha"
+    FORCE_PRISTINE=1
+  else
+    echo "[build_firmware] Reusing archived skywalker_code '${SKYWALKER_REF}' (${RESOLVED_SHA}) in ${SRC_DIR}"
+  fi
+fi
+
+if [ "${PREV_FULL_SHA}" != "${RESOLVED_FULL}" ]; then
+  FORCE_PRISTINE=1
+fi
+
+PRISTINE_FLAG=""
+if [ "${FORCE_PRISTINE}" = "1" ] || [ ! -f "${BUILD_ROOT}/sentry_gimbal/build.ninja" ] || [ ! -f "${BUILD_ROOT}/sentry_chassis/build.ninja" ]; then
+  PRISTINE_FLAG="-p always"
+fi
+
+# Explicitly enumerate Zephyr modules so west uses the archived skywalker_code
+# ref plus our decoupled hil_module without modifying skywalker_ws/skywalker_code.
+ZEPHYR_MODULES_LIST="${SRC_DIR};${HIL_MODULE_DIR}"
+for extra_mod in \
+  "${SKYWALKER_WS}/modules/hal/cmsis" \
+  "${SKYWALKER_WS}/modules/lib/cmsis-dsp" \
+  "${SKYWALKER_WS}/modules/hal/cmsis_6" \
+  "${SKYWALKER_WS}/modules/hal/st" \
+  "${SKYWALKER_WS}/modules/hal/stm32" \
+  "${SKYWALKER_WS}/bootloader/mcuboot" \
+  "${SKYWALKER_WS}/modules/debug/segger"; do
+  if [ -d "${extra_mod}" ]; then
+    ZEPHYR_MODULES_LIST="${ZEPHYR_MODULES_LIST};${extra_mod}"
+  fi
+done
+
+echo "[build_firmware] Building sentry_gimbal (native_sim/native/64) from ${SKYWALKER_REF} @ ${RESOLVED_SHA}..."
 (
-  cd "${SKYWALKER_CODE}"
+  cd "${SKYWALKER_WS}"
   "${WEST}" build ${PRISTINE_FLAG} -b native_sim/native/64 \
     -d "${BUILD_ROOT}/sentry_gimbal" \
-    applications/sentry_gimbal -- \
-    -DEXTRA_CONF_FILE="${SKYWALKER_CODE}/applications/sentry_gimbal/boards/native_sim_native_64.conf" \
-    -DDTC_OVERLAY_FILE="${SKYWALKER_CODE}/applications/sentry_gimbal/boards/native_sim_native_64.overlay"
+    "${SRC_DIR}/applications/sentry_gimbal" -- \
+    -DZEPHYR_MODULES="${ZEPHYR_MODULES_LIST}" \
+    -DSKYWALKER_CODE_SRC="${SRC_DIR}" \
+    -DEXTRA_CONF_FILE="${HIL_MODULE_DIR}/boards/sentry_gimbal_native_sim.conf" \
+    -DDTC_OVERLAY_FILE="${HIL_MODULE_DIR}/boards/sentry_gimbal_native_sim.overlay"
 )
 
-echo "[build_firmware] Building sentry_chassis (native_sim/native/64)..."
+echo "[build_firmware] Building sentry_chassis (native_sim/native/64) from ${SKYWALKER_REF} @ ${RESOLVED_SHA}..."
 (
-  cd "${SKYWALKER_CODE}"
+  cd "${SKYWALKER_WS}"
   "${WEST}" build ${PRISTINE_FLAG} -b native_sim/native/64 \
     -d "${BUILD_ROOT}/sentry_chassis" \
-    applications/sentry_chassis -- \
-    -DEXTRA_CONF_FILE="${SKYWALKER_CODE}/applications/sentry_chassis/boards/native_sim_native_64.conf" \
-    -DDTC_OVERLAY_FILE="${SKYWALKER_CODE}/applications/sentry_chassis/boards/native_sim_native_64.overlay"
+    "${SRC_DIR}/applications/sentry_chassis" -- \
+    -DZEPHYR_MODULES="${ZEPHYR_MODULES_LIST}" \
+    -DSKYWALKER_CODE_SRC="${SRC_DIR}" \
+    -DEXTRA_CONF_FILE="${HIL_MODULE_DIR}/boards/sentry_chassis_native_sim.conf" \
+    -DDTC_OVERLAY_FILE="${HIL_MODULE_DIR}/boards/sentry_chassis_native_sim.overlay"
 )
 
-echo "[build_firmware] Built:"
+BUILT_AT="$(date -Iseconds)"
+cat > "${META_FILE}" <<EOF
+{
+  "ref": "${SKYWALKER_REF}",
+  "sha": "${RESOLVED_SHA}",
+  "full_sha": "${RESOLVED_FULL}",
+  "source_dir": "${SRC_DIR}",
+  "built_at": "${BUILT_AT}"
+}
+EOF
+
+echo "[build_firmware] Built (${SKYWALKER_REF} @ ${RESOLVED_SHA}):"
 echo "  - ${BUILD_ROOT}/sentry_gimbal/zephyr/zephyr.exe"
 echo "  - ${BUILD_ROOT}/sentry_chassis/zephyr/zephyr.exe"

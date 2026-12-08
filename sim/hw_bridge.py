@@ -380,6 +380,9 @@ class Dr16Emulator:
         self.target_mode = target_mode if target_mode in self.MODES else "cruise_spin"
         self.active_mode = "safe"
         self.armed = False
+        self._startup_done = False
+        # Countdown of neutral Middle+Middle frames to cleanly re-arm on Down->Middle
+        self._rearm_frames = 0
 
         # Manual normalized controls [-1, 1]
         self.vx_norm = 0.0
@@ -389,24 +392,62 @@ class Dr16Emulator:
         self.manual_spin = False
         self.fire = False
 
+    def stop_manual_motion(self) -> None:
+        self.vx_norm = 0.0
+        self.vy_norm = 0.0
+        self.gimbal_yaw_norm = 0.0
+        self.gimbal_pitch_norm = 0.0
+
     def set_mode(self, mode_key: str) -> None:
-        if mode_key in self.MODES:
-            self.target_mode = mode_key
-            if self.armed:
-                self.active_mode = mode_key
+        if mode_key not in self.MODES:
+            return
+        self.target_mode = mode_key
+        if not self._startup_done:
+            return
+        if mode_key == "safe":
+            self.active_mode = "safe"
+            self.armed = False
+            self._rearm_frames = 0
+            self.stop_manual_motion()
+            self.manual_spin = False
+            self.fire = False
+        elif not self.armed or self.active_mode == "safe":
+            # RcControlAdapter disarms on Left=Down and requires a neutral Down->Middle
+            # edge before entering Manual/Cruise. Inject ~110 ms of neutral nav frames.
+            self.stop_manual_motion()
+            self.manual_spin = False
+            self.fire = False
+            self.active_mode = "nav"
+            self._rearm_frames = 8
+        else:
+            self.active_mode = mode_key
+            if mode_key != "manual":
+                self.stop_manual_motion()
 
     def mode_label(self) -> str:
+        if self._rearm_frames > 0:
+            return f"ARMING->{self.MODES[self.target_mode][2]}"
         return self.MODES[self.active_mode][2]
 
     def update_startup(self, elapsed_s: float) -> None:
         # Hold neutral Safe for 2.6s while PlanarYawIntegrator & EKF complete boot calibration,
         # then pass through Middle+Middle ("nav") for 0.15s so RcControlAdapter arms on Down->Middle.
-        if not self.armed:
+        if not self._startup_done:
             if elapsed_s >= 2.75:
-                self.armed = True
-                self.active_mode = self.target_mode
+                self._startup_done = True
+                if self.target_mode == "safe":
+                    self.armed = False
+                    self.active_mode = "safe"
+                else:
+                    self.armed = True
+                    self.active_mode = self.target_mode
             elif elapsed_s >= 2.60 and self.target_mode != "safe":
                 self.active_mode = "nav"
+        elif self._rearm_frames > 0:
+            self._rearm_frames -= 1
+            if self._rearm_frames == 0:
+                self.armed = True
+                self.active_mode = self.target_mode
 
     def encode_frame(self) -> bytes:
         s1, s2, _ = self.MODES[self.active_mode]

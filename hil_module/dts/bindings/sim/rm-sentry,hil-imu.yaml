@@ -1,0 +1,15 @@
+description: rm_sentry_sim simulated 6-axis IMU sensor for MuJoCo HIL on native_sim
+
+compatible: "rm-sentry,hil-imu"
+
+include: sensor-device.yaml
+
+properties:
+  sim-board-id:
+    type: int
+    required: true
+    description: Board identifier (0=gimbal, 1=chassis)
+  sim-rx-port:
+    type: int
+    required: true
+    description: Host UDP port to receive IMU packets from MuJoCo bridge

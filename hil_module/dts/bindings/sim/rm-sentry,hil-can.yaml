@@ -1,0 +1,23 @@
+description: rm_sentry_sim simulated CAN controller for MuJoCo HIL on native_sim
+
+compatible: "rm-sentry,hil-can"
+
+include: can-controller.yaml
+
+properties:
+  sim-board-id:
+    type: int
+    required: true
+    description: Board identifier (0=gimbal, 1=chassis)
+  sim-bus-id:
+    type: int
+    required: true
+    description: CAN bus index (1, 2, 3)
+  sim-tx-port:
+    type: int
+    required: true
+    description: Host UDP port to send CAN frames to MuJoCo bridge
+  sim-rx-port:
+    type: int
+    required: true
+    description: Host UDP port to receive CAN frames from MuJoCo bridge

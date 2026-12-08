@@ -12,20 +12,20 @@ DR16 Remote PTY, Vision AB PTY (+ optional MPC client), Navigation PTY, and Refe
 from __future__ import annotations
 
 import argparse
-import collections
 import fcntl
+import json
 import math
 import os
 import pty
-import selectors
+import queue
 import signal
 import subprocess
 import sys
 import termios
-import threading
 import time
 import tty
 from pathlib import Path
+from typing import Any
 
 import mujoco
 import numpy as np
@@ -33,6 +33,36 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "sim"))
 
+from control_panel import (  # noqa: E402
+    ControlPanelBridge,
+    TtyKeyReader,
+    VIEWER_KEY_6,
+    VIEWER_KEY_7,
+    VIEWER_KEY_8,
+    VIEWER_KEY_9,
+    VIEWER_KEY_DELETE,
+    VIEWER_KEY_DOWN,
+    VIEWER_KEY_END,
+    VIEWER_KEY_F6,
+    VIEWER_KEY_F7,
+    VIEWER_KEY_F8,
+    VIEWER_KEY_F9,
+    VIEWER_KEY_F10,
+    VIEWER_KEY_F11,
+    VIEWER_KEY_F12,
+    VIEWER_KEY_KP_0,
+    VIEWER_KEY_KP_2,
+    VIEWER_KEY_KP_4,
+    VIEWER_KEY_KP_5,
+    VIEWER_KEY_KP_6,
+    VIEWER_KEY_KP_7,
+    VIEWER_KEY_KP_8,
+    VIEWER_KEY_KP_9,
+    VIEWER_KEY_KP_ADD,
+    VIEWER_KEY_KP_DECIMAL,
+    VIEWER_KEY_KP_SUBTRACT,
+    VIEWER_KEY_UP,
+)
 from hw_bridge import CanImuHwBridge, Dr16Emulator  # noqa: E402
 from telemetry import TelemetryPublisher  # noqa: E402
 from virtual_serial import VirtualSerialBridge  # noqa: E402
@@ -96,6 +126,19 @@ def _quat_to_euler_zyx(q: np.ndarray) -> tuple[float, float, float]:
     return roll, pitch, yaw
 
 
+def _load_firmware_label() -> str:
+    meta_path = PROJECT_ROOT / "build_fw" / "firmware_meta.json"
+    if meta_path.is_file():
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            ref = meta.get("ref", "unknown")
+            sha = meta.get("sha", "unknown")
+            return f"{ref} @ {sha}"
+        except (OSError, json.JSONDecodeError):
+            pass
+    return "unknown (rebuild with scripts/build_firmware.sh)"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="MuJoCo + Real Zephyr Dual-Board Firmware HIL Simulation")
     parser.add_argument("--model", default=str(PROJECT_ROOT / "models" / "sentry.xml"))
@@ -106,6 +149,8 @@ def main() -> int:
     parser.add_argument("--delay-ms", type=float, default=10.0, help="Vision serial RX FIFO delay (ms)")
     parser.add_argument("--no-noise", action="store_true")
     parser.add_argument("--headless", action="store_true")
+    parser.add_argument("--no-panel", action="store_true", help="Do not launch the isolated Tkinter Control Pad")
+    parser.add_argument("--no-tty-keys", action="store_true", help="Disable terminal direct keyboard controls")
     parser.add_argument("--duration", type=float, default=0.0)
     parser.add_argument("--fw-logs", action="store_true", help="Print stdout from both Zephyr executables")
     args = parser.parse_args()
@@ -115,10 +160,12 @@ def main() -> int:
     if not gimbal_exe.is_file() or not chassis_exe.is_file():
         print(
             "ERROR: Zephyr native_sim binaries not found. Run:\n"
-            f"  bash {PROJECT_ROOT / 'scripts' / 'build_firmware.sh'}",
+            f"  bash {PROJECT_ROOT / 'scripts' / 'build_firmware.sh'} --ref main",
             file=sys.stderr,
         )
         return 1
+
+    fw_label = _load_firmware_label()
 
     # Create all virtual serial ports BEFORE launching Zephyr processes
     ib_bridge = VirtualSerialBridge("/tmp/rm_sentry_ib_g", "/tmp/rm_sentry_ib_c", rx_delay_ms=0.5, tx_delay_ms=0.5)
@@ -160,6 +207,7 @@ def main() -> int:
     reset_req = False
     delay_ms = float(args.delay_ms)
     running = True
+    viewer_events: queue.Queue[dict[str, Any]] = queue.Queue()
 
     def _sig(_s: int, _f: object) -> None:
         nonlocal running
@@ -170,87 +218,230 @@ def main() -> int:
 
     def _print_status() -> None:
         print(
-            f"[HIL] Mode={dr16.mode_label()} (target={args.start_mode if not dr16.armed else dr16.active_mode}) | "
+            f"[HIL | {fw_label}] Mode={dr16.mode_label()} (target={dr16.target_mode}) | "
             f"Manual(vx={dr16.vx_norm:+.1f}, vy={dr16.vy_norm:+.1f}, yaw={dr16.gimbal_yaw_norm:+.1f}, "
             f"pitch={dr16.gimbal_pitch_norm:+.1f}, spin={dr16.manual_spin}, fire={dr16.fire}) | "
             f"VisionDelay={delay_ms:.0f}ms | {'PAUSED' if paused else 'RUNNING'}",
             flush=True,
         )
 
-    def _on_key(keycode: int) -> None:
-        nonlocal paused, reset_req, delay_ms
-        ch = chr(keycode).upper() if 32 <= keycode < 127 else ""
-        if ch == "P" or keycode == 32:
-            paused = not paused
-        elif ch == "R":
-            reset_req = True
-        elif ch == "1":
-            dr16.set_mode("safe")
-        elif ch == "2":
-            dr16.set_mode("manual")
-        elif ch == "3":
-            dr16.set_mode("nav")
-        elif ch == "4":
-            dr16.set_mode("cruise")
-        elif ch == "5":
-            dr16.set_mode("cruise_spin")
-        elif ch == "W":
-            dr16.vx_norm = 0.0 if dr16.vx_norm > 0.5 else 0.8
-        elif ch == "S":
-            dr16.vx_norm = 0.0 if dr16.vx_norm < -0.5 else -0.8
-        elif ch == "A":
-            dr16.vy_norm = 0.0 if dr16.vy_norm > 0.5 else 0.8
-        elif ch == "D":
-            dr16.vy_norm = 0.0 if dr16.vy_norm < -0.5 else -0.8
-        elif ch == "J":
-            dr16.gimbal_yaw_norm = 0.0 if dr16.gimbal_yaw_norm > 0.5 else 0.8
-        elif ch == "L":
-            dr16.gimbal_yaw_norm = 0.0 if dr16.gimbal_yaw_norm < -0.5 else -0.8
-        elif ch == "I":
-            dr16.gimbal_pitch_norm = 0.0 if dr16.gimbal_pitch_norm > 0.4 else 0.6
-        elif ch == "K":
-            dr16.gimbal_pitch_norm = 0.0 if dr16.gimbal_pitch_norm < -0.4 else -0.6
-        elif ch == "T":
-            if dr16.active_mode in ("cruise", "cruise_spin"):
-                dr16.set_mode("cruise" if dr16.active_mode == "cruise_spin" else "cruise_spin")
-            else:
-                dr16.manual_spin = not dr16.manual_spin
-        elif ch == "F":
-            dr16.fire = not dr16.fire
-        elif ch == "[":
-            delay_ms = max(0.0, delay_ms - 5.0)
-            vision_bridge.set_delay_ms(delay_ms)
-        elif ch == "]":
-            delay_ms = min(50.0, delay_ms + 5.0)
-            vision_bridge.set_delay_ms(delay_ms)
-        else:
-            return
-        _print_status()
+    def _toggle_axis(cur: float, val: float) -> float:
+        if val > 0:
+            return 0.0 if cur > 0.25 else val
+        return 0.0 if cur < -0.25 else val
 
-    print("=" * 90)
-    print("[HIL] Real Zephyr Dual-Board Firmware Launched:")
+    def _apply_event(ev: dict[str, Any]) -> bool:
+        nonlocal paused, reset_req, delay_ms
+        etype = ev.get("type")
+        if etype == "mode":
+            dr16.set_mode(str(ev.get("mode", "")))
+            return True
+        if etype == "axes":
+            dr16.vx_norm = float(ev.get("vx", 0.0))
+            dr16.vy_norm = float(ev.get("vy", 0.0))
+            dr16.gimbal_yaw_norm = float(ev.get("yaw", 0.0))
+            dr16.gimbal_pitch_norm = float(ev.get("pitch", 0.0))
+            return True
+        if etype == "action":
+            act = str(ev.get("action", ""))
+            if act == "pause":
+                paused = not paused
+            elif act == "reset":
+                reset_req = True
+            elif act == "stop":
+                dr16.stop_manual_motion()
+            elif act == "spin":
+                if dr16.active_mode in ("cruise", "cruise_spin"):
+                    dr16.set_mode("cruise" if dr16.active_mode == "cruise_spin" else "cruise_spin")
+                else:
+                    dr16.manual_spin = not dr16.manual_spin
+            elif act == "fire":
+                dr16.fire = not dr16.fire
+            elif act == "delay_dec":
+                delay_ms = max(0.0, delay_ms - 5.0)
+                vision_bridge.set_delay_ms(delay_ms)
+            elif act == "delay_inc":
+                delay_ms = min(50.0, delay_ms + 5.0)
+                vision_bridge.set_delay_ms(delay_ms)
+            elif act == "toggle_vx_pos":
+                dr16.vx_norm = _toggle_axis(dr16.vx_norm, 0.8)
+            elif act == "toggle_vx_neg":
+                dr16.vx_norm = _toggle_axis(dr16.vx_norm, -0.8)
+            elif act == "toggle_vy_pos":
+                dr16.vy_norm = _toggle_axis(dr16.vy_norm, 0.8)
+            elif act == "toggle_vy_neg":
+                dr16.vy_norm = _toggle_axis(dr16.vy_norm, -0.8)
+            elif act == "toggle_yaw_pos":
+                dr16.gimbal_yaw_norm = _toggle_axis(dr16.gimbal_yaw_norm, 0.8)
+            elif act == "toggle_yaw_neg":
+                dr16.gimbal_yaw_norm = _toggle_axis(dr16.gimbal_yaw_norm, -0.8)
+            elif act == "toggle_pitch_pos":
+                dr16.gimbal_pitch_norm = _toggle_axis(dr16.gimbal_pitch_norm, 0.6)
+            elif act == "toggle_pitch_neg":
+                dr16.gimbal_pitch_norm = _toggle_axis(dr16.gimbal_pitch_norm, -0.6)
+            else:
+                return False
+            return True
+        return False
+
+    def _on_viewer_key(keycode: int) -> None:
+        # Strictly zero-conflict GLFW keys (none of A-Z, 0-5, Space, [, ], Left/Right, F1-F5).
+        key_map: dict[int, dict[str, Any]] = {
+            VIEWER_KEY_F6: {"type": "mode", "mode": "safe"},
+            VIEWER_KEY_F7: {"type": "mode", "mode": "manual"},
+            VIEWER_KEY_F8: {"type": "mode", "mode": "nav"},
+            VIEWER_KEY_F9: {"type": "mode", "mode": "cruise"},
+            VIEWER_KEY_F10: {"type": "mode", "mode": "cruise_spin"},
+            VIEWER_KEY_F11: {"type": "action", "action": "pause"},
+            VIEWER_KEY_F12: {"type": "action", "action": "reset"},
+            VIEWER_KEY_6: {"type": "action", "action": "spin"},
+            VIEWER_KEY_7: {"type": "action", "action": "fire"},
+            VIEWER_KEY_8: {"type": "action", "action": "delay_dec"},
+            VIEWER_KEY_9: {"type": "action", "action": "delay_inc"},
+            VIEWER_KEY_KP_0: {"type": "action", "action": "spin"},
+            VIEWER_KEY_KP_DECIMAL: {"type": "action", "action": "fire"},
+            VIEWER_KEY_KP_8: {"type": "action", "action": "toggle_vx_pos"},
+            VIEWER_KEY_KP_2: {"type": "action", "action": "toggle_vx_neg"},
+            VIEWER_KEY_KP_4: {"type": "action", "action": "toggle_vy_pos"},
+            VIEWER_KEY_KP_6: {"type": "action", "action": "toggle_vy_neg"},
+            VIEWER_KEY_KP_7: {"type": "action", "action": "toggle_yaw_pos"},
+            VIEWER_KEY_KP_9: {"type": "action", "action": "toggle_yaw_neg"},
+            VIEWER_KEY_KP_ADD: {"type": "action", "action": "toggle_pitch_pos"},
+            VIEWER_KEY_KP_SUBTRACT: {"type": "action", "action": "toggle_pitch_neg"},
+            VIEWER_KEY_UP: {"type": "action", "action": "toggle_pitch_pos"},
+            VIEWER_KEY_DOWN: {"type": "action", "action": "toggle_pitch_neg"},
+            VIEWER_KEY_KP_5: {"type": "action", "action": "stop"},
+            VIEWER_KEY_DELETE: {"type": "action", "action": "stop"},
+            VIEWER_KEY_END: {"type": "action", "action": "stop"},
+        }
+        ev = key_map.get(keycode)
+        if ev is not None:
+            viewer_events.put(ev)
+
+    def _tty_key_to_event(key: str) -> dict[str, Any] | None:
+        ch = key.upper() if len(key) == 1 else key
+        tty_map: dict[str, dict[str, Any]] = {
+            "1": {"type": "mode", "mode": "safe"},
+            "2": {"type": "mode", "mode": "manual"},
+            "3": {"type": "mode", "mode": "nav"},
+            "4": {"type": "mode", "mode": "cruise"},
+            "5": {"type": "mode", "mode": "cruise_spin"},
+            "W": {"type": "action", "action": "toggle_vx_pos"},
+            "S": {"type": "action", "action": "toggle_vx_neg"},
+            "A": {"type": "action", "action": "toggle_vy_pos"},
+            "D": {"type": "action", "action": "toggle_vy_neg"},
+            "J": {"type": "action", "action": "toggle_yaw_pos"},
+            "L": {"type": "action", "action": "toggle_yaw_neg"},
+            "I": {"type": "action", "action": "toggle_pitch_pos"},
+            "K": {"type": "action", "action": "toggle_pitch_neg"},
+            "LEFT": {"type": "action", "action": "toggle_yaw_pos"},
+            "RIGHT": {"type": "action", "action": "toggle_yaw_neg"},
+            "UP": {"type": "action", "action": "toggle_pitch_pos"},
+            "DOWN": {"type": "action", "action": "toggle_pitch_neg"},
+            "X": {"type": "action", "action": "stop"},
+            "0": {"type": "action", "action": "stop"},
+            "T": {"type": "action", "action": "spin"},
+            "F": {"type": "action", "action": "fire"},
+            "P": {"type": "action", "action": "pause"},
+            " ": {"type": "action", "action": "pause"},
+            "R": {"type": "action", "action": "reset"},
+            "[": {"type": "action", "action": "delay_dec"},
+            "]": {"type": "action", "action": "delay_inc"},
+        }
+        return tty_map.get(ch)
+
+    panel = ControlPanelBridge(
+        panel_mode="hil",
+        title=f"SkyWalker HIL Control Pad ({fw_label})",
+        enabled=(not args.headless and not args.no_panel),
+    )
+    tty_keys = TtyKeyReader(enabled=(not args.no_tty_keys))
+
+    print("=" * 94)
+    print(f"[HIL] Real Zephyr Dual-Board Firmware Launched ({fw_label}):")
     print(f"  Gimbal ELF : {gimbal_exe}")
     print(f"  Chassis ELF: {chassis_exe}")
     print("  Note: Holding Safe for 2.6s while onboard BMI088 PlanarYawIntegrator calibrates...")
+    if panel.active:
+        print("  [CONTROL PAD] Floating Control Pad opened -> Hold WASD/IJKL/Arrows, 1-5, T, F, Space, R, [/], X (ZERO MuJoCo conflict)")
+    if tty_keys.active:
+        print("  [TERMINAL]    Terminal direct keys active -> 1-5 Mode | WASD/IJKL Move/Aim | X Stop | T Spin | F Fire | Space Pause | R Reset | [/] Delay")
     if not args.headless:
-        print(
-            "[HOTKEYS] 1:Safe | 2:Manual | 3:Nav+AutoAim | 4:Cruise | 5:Cruise+Spin | "
-            "WASD:Move | IJKL:Aim | T:Spin | F:Fire | P:Pause | R:Reset | [/]:Delay"
-        )
-    print("=" * 90, flush=True)
+        print("  [3D WINDOW]   Zero-conflict keys only -> F6-F10 Mode | 6 Spin | 7 Fire | 8/9 Delay | F11 Pause | F12 Reset | Numpad Move/Aim | Del Stop")
+    print("=" * 94, flush=True)
 
     viewer = None
     if not args.headless:
         from mujoco import viewer as mj_viewer
-        viewer = mj_viewer.launch_passive(model, data, key_callback=_on_key)
+        viewer = mj_viewer.launch_passive(model, data, key_callback=_on_viewer_key)
         viewer.cam.distance = 2.6
         viewer.cam.azimuth = 135.0
         viewer.cam.elevation = -22.0
         viewer.cam.lookat[:] = [0.0, 0.0, 0.35]
 
+    def _drain_inputs() -> None:
+        changed = False
+        while True:
+            try:
+                ev = viewer_events.get_nowait()
+            except queue.Empty:
+                break
+            if _apply_event(ev):
+                changed = True
+        for ev in panel.poll_events():
+            if _apply_event(ev):
+                changed = True
+        for key in tty_keys.poll_keys():
+            ev = _tty_key_to_event(key)
+            if ev is not None and _apply_event(ev):
+                changed = True
+        if changed:
+            _print_status()
+
+    def _push_ui_status(head_yaw: float, head_pitch: float) -> None:
+        spin_on = dr16.manual_spin if dr16.active_mode == "manual" else (dr16.active_mode == "cruise_spin")
+        panel.publish_state(
+            {
+                "fw": f"Firmware: {fw_label}",
+                "active_mode": dr16.active_mode,
+                "mode_text": f"Mode: {dr16.mode_label()}  ({'ARMED' if dr16.armed else 'DISARMED/BOOT'})",
+                "axes_text": (
+                    f"Axes: vx={dr16.vx_norm:+.1f}  vy={dr16.vy_norm:+.1f}  "
+                    f"yaw={dr16.gimbal_yaw_norm:+.1f}  pitch={dr16.gimbal_pitch_norm:+.1f}"
+                ),
+                "flags_text": (
+                    f"Spin: {'ON' if spin_on else 'OFF'} | Fire: {'ON' if dr16.fire else 'OFF'} | "
+                    f"Delay: {delay_ms:.0f}ms | {'PAUSED' if paused else 'RUNNING'}"
+                ),
+            }
+        )
+        if viewer is not None:
+            left_txt = (
+                f"Firmware\nMode\nManual\nSpin / Fire\nHead Y/P\nStatus"
+            )
+            right_txt = (
+                f"{fw_label}\n"
+                f"{dr16.mode_label()}\n"
+                f"vx={dr16.vx_norm:+.1f} vy={dr16.vy_norm:+.1f} y={dr16.gimbal_yaw_norm:+.1f} p={dr16.gimbal_pitch_norm:+.1f}\n"
+                f"{'ON' if spin_on else 'OFF'} / {'ON' if dr16.fire else 'OFF'} (Delay {delay_ms:.0f}ms)\n"
+                f"{math.degrees(head_yaw):+6.1f}deg / {math.degrees(head_pitch):+5.1f}deg\n"
+                f"{'PAUSED' if paused else 'RUNNING'} | 3D: F6-F10 Mode, 6 Spin, 7 Fire, F11 Pause, F12 Reset"
+            )
+            viewer.set_texts(
+                (
+                    mujoco.mjtFontScale.mjFONTSCALE_100,
+                    mujoco.mjtGridPos.mjGRID_TOPLEFT,
+                    left_txt,
+                    right_txt,
+                )
+            )
+
     step_idx = 0
     wall_t0 = time.monotonic()
     last_print_t = 0.0
+    last_ui_t = 0.0
+    head_yaw = 0.0
+    head_pitch = 0.0
 
     try:
         while running:
@@ -263,6 +454,9 @@ def main() -> int:
                 )
                 break
 
+            if step_idx % 8 == 0 or paused:
+                _drain_inputs()
+
             if reset_req:
                 mujoco.mj_resetData(model, data)
                 mujoco.mj_forward(model, data)
@@ -271,6 +465,10 @@ def main() -> int:
                 print("[HIL] Physics reset.", flush=True)
 
             if paused:
+                now_wall = time.monotonic()
+                if now_wall - last_ui_t >= 0.1:
+                    last_ui_t = now_wall
+                    _push_ui_status(head_yaw, head_pitch)
                 if viewer is not None:
                     viewer.sync()
                 time.sleep(0.02)
@@ -289,9 +487,9 @@ def main() -> int:
 
             # ~71 Hz DR16 remote frames (14 ms period)
             if step_idx % 14 == 0:
-                was_armed = dr16.armed
+                was_label = dr16.mode_label()
                 dr16.update_startup(data.time)
-                if not was_armed and dr16.armed:
+                if dr16.mode_label() != was_label:
                     _print_status()
                 rc_pty.write(dr16.encode_frame())
                 nav_pty.drain()
@@ -334,8 +532,13 @@ def main() -> int:
                 elif now_wall - target_wall > 0.15:
                     wall_t0 = now_wall - data.time
 
-            # 30 Hz Viewer sync + 0.5 Hz console telemetry
+            # 30 Hz Viewer sync + 10 Hz HUD/Control Pad sync + 0.5 Hz console telemetry
             if step_idx % 33 == 0:
+                now_wall = time.monotonic()
+                if now_wall - last_ui_t >= 0.1:
+                    last_ui_t = now_wall
+                    _push_ui_status(head_yaw, head_pitch)
+
                 if viewer is not None:
                     with viewer.lock():
                         vis.render(
@@ -348,7 +551,6 @@ def main() -> int:
                         )
                     viewer.sync()
 
-                now_wall = time.monotonic()
                 if now_wall - last_print_t >= 2.0:
                     last_print_t = now_wall
                     print(
@@ -362,6 +564,8 @@ def main() -> int:
             if args.duration > 0.0 and data.time >= args.duration:
                 break
     finally:
+        tty_keys.close()
+        panel.close()
         if viewer is not None:
             viewer.close()
         telemetry.close()

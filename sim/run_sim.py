@@ -15,11 +15,13 @@ from __future__ import annotations
 import argparse
 import math
 import os
+import queue
 import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import mujoco
 import numpy as np
@@ -29,6 +31,28 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "sim"))
 
 import _skywalker_ctrl as ctrl_mod  # noqa: E402
+from control_panel import (  # noqa: E402
+    ControlPanelBridge,
+    TtyKeyReader,
+    VIEWER_KEY_6,
+    VIEWER_KEY_7,
+    VIEWER_KEY_8,
+    VIEWER_KEY_9,
+    VIEWER_KEY_DELETE,
+    VIEWER_KEY_END,
+    VIEWER_KEY_F6,
+    VIEWER_KEY_F7,
+    VIEWER_KEY_F8,
+    VIEWER_KEY_F9,
+    VIEWER_KEY_F10,
+    VIEWER_KEY_F11,
+    VIEWER_KEY_F12,
+    VIEWER_KEY_KP_2,
+    VIEWER_KEY_KP_4,
+    VIEWER_KEY_KP_5,
+    VIEWER_KEY_KP_6,
+    VIEWER_KEY_KP_8,
+)
 from mpc_client import open_raw_serial  # noqa: E402
 from telemetry import TelemetryPublisher  # noqa: E402
 from virtual_serial import VirtualSerialBridge  # noqa: E402
@@ -192,6 +216,8 @@ def run_simulation(args: argparse.Namespace) -> int:
     )
 
     running = True
+    viewer_events: queue.Queue[dict[str, Any]] = queue.Queue()
+    backend_label = getattr(ctrl_mod, "CONTROL_BACKEND", "unknown")
 
     def _sig_handler(_sig: int, _frame: object) -> None:
         nonlocal running
@@ -200,42 +226,121 @@ def run_simulation(args: argparse.Namespace) -> int:
     signal.signal(signal.SIGINT, _sig_handler)
     signal.signal(signal.SIGTERM, _sig_handler)
 
-    def _on_key(keycode: int) -> None:
-        # MuJoCo passes ASCII/GLFW key codes
-        ch = chr(keycode).upper() if 32 <= keycode < 127 else ""
-        if ch == "P" or keycode == 32:
-            state.paused = not state.paused
-        elif ch == "R":
-            state.reset_requested = True
-        elif ch == "T":
-            state.spin_enabled = not state.spin_enabled
-        elif ch == "K":
-            state.ideal_kinematics = not state.ideal_kinematics
-        elif ch == "F":
-            state.feedforward_enabled = not state.feedforward_enabled
-        elif ch == "L":
-            state.soft_limits_enabled = not state.soft_limits_enabled
-        elif ch == "M":
-            state.mode = (state.mode + 1) % 3
-        elif ch == "[":
-            state.delay_ms = max(0.0, state.delay_ms - 5.0)
-            bridge.set_delay_ms(state.delay_ms)
-        elif ch == "]":
-            state.delay_ms = min(50.0, state.delay_ms + 5.0)
-            bridge.set_delay_ms(state.delay_ms)
-        else:
-            return
-        print(state.banner(), flush=True)
+    def _toggle_vel(cur: float, val: float) -> float:
+        if val > 0:
+            return 0.0 if cur > 0.25 else val
+        return 0.0 if cur < -0.25 else val
 
-    print("=" * 88)
+    def _apply_event(ev: dict[str, Any]) -> bool:
+        etype = ev.get("type")
+        if etype == "axes":
+            state.chassis_vx = float(ev.get("vx", 0.0))
+            state.chassis_vy = float(ev.get("vy", 0.0))
+            return True
+        if etype == "action":
+            act = str(ev.get("action", ""))
+            if act == "pause":
+                state.paused = not state.paused
+            elif act == "reset":
+                state.reset_requested = True
+            elif act == "stop":
+                state.chassis_vx = 0.0
+                state.chassis_vy = 0.0
+            elif act == "spin":
+                state.spin_enabled = not state.spin_enabled
+            elif act == "ideal":
+                state.ideal_kinematics = not state.ideal_kinematics
+            elif act == "ff":
+                state.feedforward_enabled = not state.feedforward_enabled
+            elif act == "limits":
+                state.soft_limits_enabled = not state.soft_limits_enabled
+            elif act == "mode_next":
+                state.mode = (state.mode + 1) % 3
+            elif act == "delay_dec":
+                state.delay_ms = max(0.0, state.delay_ms - 5.0)
+                bridge.set_delay_ms(state.delay_ms)
+            elif act == "delay_inc":
+                state.delay_ms = min(50.0, state.delay_ms + 5.0)
+                bridge.set_delay_ms(state.delay_ms)
+            elif act == "toggle_vx_pos":
+                state.chassis_vx = _toggle_vel(state.chassis_vx, 0.8)
+            elif act == "toggle_vx_neg":
+                state.chassis_vx = _toggle_vel(state.chassis_vx, -0.8)
+            elif act == "toggle_vy_pos":
+                state.chassis_vy = _toggle_vel(state.chassis_vy, 0.8)
+            elif act == "toggle_vy_neg":
+                state.chassis_vy = _toggle_vel(state.chassis_vy, -0.8)
+            else:
+                return False
+            return True
+        return False
+
+    def _on_key(keycode: int) -> None:
+        # Strictly zero-conflict GLFW keys (none of A-Z, 0-5, Space, [, ], Left/Right, F1-F5).
+        key_map: dict[int, dict[str, Any]] = {
+            VIEWER_KEY_F6: {"type": "action", "action": "mode_next"},
+            VIEWER_KEY_F7: {"type": "action", "action": "spin"},
+            VIEWER_KEY_6: {"type": "action", "action": "spin"},
+            VIEWER_KEY_F8: {"type": "action", "action": "ff"},
+            VIEWER_KEY_7: {"type": "action", "action": "ff"},
+            VIEWER_KEY_F9: {"type": "action", "action": "limits"},
+            VIEWER_KEY_F10: {"type": "action", "action": "ideal"},
+            VIEWER_KEY_F11: {"type": "action", "action": "pause"},
+            VIEWER_KEY_F12: {"type": "action", "action": "reset"},
+            VIEWER_KEY_8: {"type": "action", "action": "delay_dec"},
+            VIEWER_KEY_9: {"type": "action", "action": "delay_inc"},
+            VIEWER_KEY_KP_8: {"type": "action", "action": "toggle_vx_pos"},
+            VIEWER_KEY_KP_2: {"type": "action", "action": "toggle_vx_neg"},
+            VIEWER_KEY_KP_4: {"type": "action", "action": "toggle_vy_pos"},
+            VIEWER_KEY_KP_6: {"type": "action", "action": "toggle_vy_neg"},
+            VIEWER_KEY_KP_5: {"type": "action", "action": "stop"},
+            VIEWER_KEY_DELETE: {"type": "action", "action": "stop"},
+            VIEWER_KEY_END: {"type": "action", "action": "stop"},
+        }
+        ev = key_map.get(keycode)
+        if ev is not None:
+            viewer_events.put(ev)
+
+    def _tty_key_to_event(key: str) -> dict[str, Any] | None:
+        ch = key.upper() if len(key) == 1 else key
+        tty_map: dict[str, dict[str, Any]] = {
+            "P": {"type": "action", "action": "pause"},
+            " ": {"type": "action", "action": "pause"},
+            "R": {"type": "action", "action": "reset"},
+            "T": {"type": "action", "action": "spin"},
+            "K": {"type": "action", "action": "ideal"},
+            "F": {"type": "action", "action": "ff"},
+            "L": {"type": "action", "action": "limits"},
+            "M": {"type": "action", "action": "mode_next"},
+            "[": {"type": "action", "action": "delay_dec"},
+            "]": {"type": "action", "action": "delay_inc"},
+            "W": {"type": "action", "action": "toggle_vx_pos"},
+            "S": {"type": "action", "action": "toggle_vx_neg"},
+            "A": {"type": "action", "action": "toggle_vy_pos"},
+            "D": {"type": "action", "action": "toggle_vy_neg"},
+            "X": {"type": "action", "action": "stop"},
+            "0": {"type": "action", "action": "stop"},
+        }
+        return tty_map.get(ch)
+
+    panel = ControlPanelBridge(
+        panel_mode="sim",
+        title=f"SkyWalker Sim Control Pad ({backend_label})",
+        enabled=(not args.headless and not args.no_panel),
+    )
+    tty_keys = TtyKeyReader(enabled=(not args.no_tty_keys))
+
+    print("=" * 94)
+    print(f"[BACKEND] {backend_label}")
     print(state.banner())
     print(f"[SERIAL] MCU={mcu_port} <-> MPC={mpc_port} (RX delay={state.delay_ms:.1f} ms)")
+    if panel.active:
+        print("[CONTROL PAD] Floating Control Pad opened -> M/T/F/L/K/WASD/Space/R/[/]/X (ZERO MuJoCo conflict)")
+    if tty_keys.active:
+        print("[TERMINAL]    Terminal direct keys active -> M Mode | T Spin | F FF | L Limits | K Ideal | WASD Move | X Stop | Space Pause | R Reset | [/] Delay")
     if not args.headless:
-        print(
-            "[HOTKEYS] P/Space: Pause | R: Reset | T: Top-Spin | K: Ideal/Real | "
-            "F: Feedforward | L: Limits | M: Mode | [/]: Delay -/+5ms"
-        )
-    print("=" * 88, flush=True)
+        print("[3D WINDOW]   Zero-conflict keys only -> F6 Mode | F7/6 Spin | F8/7 FF | F9 Limits | F10 Ideal | F11 Pause | F12 Reset | 8/9 Delay | Numpad Move")
+    print("=" * 94, flush=True)
 
     viewer = None
     if not args.headless:
@@ -246,16 +351,68 @@ def run_simulation(args: argparse.Namespace) -> int:
         viewer.cam.elevation = -22.0
         viewer.cam.lookat[:] = [0.0, 0.0, 0.35]
 
+    def _drain_inputs() -> None:
+        changed = False
+        while True:
+            try:
+                ev = viewer_events.get_nowait()
+            except queue.Empty:
+                break
+            if _apply_event(ev):
+                changed = True
+        for ev in panel.poll_events():
+            if _apply_event(ev):
+                changed = True
+        for key in tty_keys.poll_keys():
+            ev = _tty_key_to_event(key)
+            if ev is not None and _apply_event(ev):
+                changed = True
+        if changed:
+            print(state.banner(), flush=True)
+
+    def _push_ui_status() -> None:
+        panel.publish_state(
+            {
+                "fw": f"Backend: {backend_label}",
+                "mode_text": f"Mode: {MODE_NAMES[state.mode]} | Dynamics: {'IDEAL' if state.ideal_kinematics else 'REAL'}",
+                "axes_text": f"Chassis Cmd: vx={state.chassis_vx:+.1f} m/s  vy={state.chassis_vy:+.1f} m/s",
+                "flags_text": (
+                    f"Spin: {'ON' if state.spin_enabled else 'OFF'} | FF: {'ON' if state.feedforward_enabled else 'OFF'} | "
+                    f"Limits: {'ON' if state.soft_limits_enabled else 'OFF'} | Delay: {state.delay_ms:.0f}ms | "
+                    f"{'PAUSED' if state.paused else 'RUNNING'}"
+                ),
+            }
+        )
+        if viewer is not None:
+            viewer.set_texts(
+                (
+                    mujoco.mjtFontScale.mjFONTSCALE_100,
+                    mujoco.mjtGridPos.mjGRID_TOPLEFT,
+                    "Backend\nMode\nFlags\nStatus",
+                    (
+                        f"{backend_label}\n"
+                        f"{MODE_NAMES[state.mode]} ({'IDEAL' if state.ideal_kinematics else 'REAL'})\n"
+                        f"Spin={'ON' if state.spin_enabled else 'OFF'} FF={'ON' if state.feedforward_enabled else 'OFF'} "
+                        f"Lim={'ON' if state.soft_limits_enabled else 'OFF'} Delay={state.delay_ms:.0f}ms\n"
+                        f"{'PAUSED' if state.paused else 'RUNNING'} | 3D: F6 Mode, F7 Spin, F8 FF, F9 Lim, F10 Ideal, F11 Pause, F12 Reset"
+                    ),
+                )
+            )
+
     step_idx = 0
     last_out = ctrl_mod.ControlOutput()
     wall_start = time.monotonic()
     sim_start = 0.0
     last_banner_t = 0.0
+    last_ui_t = 0.0
 
     try:
         while running:
             if viewer is not None and not viewer.is_running():
                 break
+
+            if step_idx % 16 == 0 or state.paused:
+                _drain_inputs()
 
             if state.reset_requested:
                 mujoco.mj_resetData(model, data)
@@ -269,9 +426,14 @@ def run_simulation(args: argparse.Namespace) -> int:
                 print("[SIM] Reset complete.", flush=True)
 
             if state.paused:
+                now_wall = time.monotonic()
+                if now_wall - last_ui_t >= 0.1:
+                    last_ui_t = now_wall
+                    _push_ui_status()
                 if viewer is not None:
                     viewer.sync()
                 time.sleep(0.01)
+                wall_start = time.monotonic() - (data.time - sim_start)
                 continue
 
             # Toggle mechanical limits & friction dynamically
@@ -403,6 +565,11 @@ def run_simulation(args: argparse.Namespace) -> int:
 
             # Sync viewer at ~60 Hz & pace wall clock
             if viewer is not None and step_idx % 33 == 0:
+                now_wall = time.monotonic()
+                if now_wall - last_ui_t >= 0.1:
+                    last_ui_t = now_wall
+                    _push_ui_status()
+
                 with viewer.lock():
                     vis.render(
                         viewer.user_scn,
@@ -436,6 +603,8 @@ def run_simulation(args: argparse.Namespace) -> int:
             if args.duration > 0.0 and data.time >= args.duration:
                 break
     finally:
+        tty_keys.close()
+        panel.close()
         if viewer is not None:
             viewer.close()
         telemetry.close()
@@ -471,6 +640,8 @@ def main() -> int:
     parser.add_argument("--live-plot", action="store_true", help="Auto-launch sim/live_plot.py")
     parser.add_argument("--csv", default=None, help="Optional CSV output path")
     parser.add_argument("--headless", action="store_true", help="Run without OpenGL viewer")
+    parser.add_argument("--no-panel", action="store_true", help="Do not launch the isolated Tkinter Control Pad")
+    parser.add_argument("--no-tty-keys", action="store_true", help="Disable terminal direct keyboard controls")
     parser.add_argument("--duration", type=float, default=0.0, help="Stop after N sim seconds (0=infinite)")
     args = parser.parse_args()
     return run_simulation(args)

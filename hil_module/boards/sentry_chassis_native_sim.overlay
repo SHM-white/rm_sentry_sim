@@ -1,0 +1,70 @@
+/ {
+	aliases {
+		interboard-uart = &sim_uart_ib;
+		referee-uart = &sim_uart_ref;
+		accel0 = &sim_imu_chassis;
+		gyro0 = &sim_imu_chassis;
+	};
+
+	power1: power1 {
+		compatible = "regulator-fixed";
+		regulator-name = "power1";
+		enable-gpios = <&gpio0 1 0>;
+		status = "okay";
+	};
+
+	can1: sim_can1 {
+		compatible = "rm-sentry,hil-can";
+		status = "okay";
+		bitrate = <1000000>;
+		sim-board-id = <1>;
+		sim-bus-id = <1>;
+		sim-tx-port = <15000>;
+		sim-rx-port = <15021>;
+	};
+
+	can2: sim_can2 {
+		compatible = "rm-sentry,hil-can";
+		status = "okay";
+		bitrate = <1000000>;
+		sim-board-id = <1>;
+		sim-bus-id = <2>;
+		sim-tx-port = <15000>;
+		sim-rx-port = <15022>;
+	};
+
+	can3: sim_can3 {
+		compatible = "rm-sentry,hil-can";
+		status = "okay";
+		bitrate = <1000000>;
+		sim-board-id = <1>;
+		sim-bus-id = <3>;
+		sim-tx-port = <15000>;
+		sim-rx-port = <15023>;
+	};
+
+	sim_imu_chassis: sim_imu_chassis {
+		compatible = "rm-sentry,hil-imu";
+		status = "okay";
+		sim-board-id = <1>;
+		sim-rx-port = <15031>;
+	};
+
+	sim_uart_ib: sim_uart_ib {
+		compatible = "zephyr,native-tty-uart";
+		status = "okay";
+		current-speed = <115200>;
+		serial-port = "/tmp/rm_sentry_ib_c";
+	};
+
+	sim_uart_ref: sim_uart_ref {
+		compatible = "zephyr,native-tty-uart";
+		status = "okay";
+		current-speed = <115200>;
+		serial-port = "/tmp/rm_sentry_ref";
+	};
+};
+
+&can_loopback0 {
+	status = "disabled";
+};

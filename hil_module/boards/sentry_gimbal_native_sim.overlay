@@ -1,0 +1,87 @@
+/ {
+	aliases {
+		interboard-uart = &sim_uart_ib;
+		remote-uart = &sim_uart_rc;
+		vision-uart = &sim_uart_vision;
+		navigation-uart = &sim_uart_nav;
+		imu-can = &can3;
+		accel0 = &sim_imu_carrier;
+		gyro0 = &sim_imu_carrier;
+	};
+
+	power1: power1 {
+		compatible = "regulator-fixed";
+		regulator-name = "power1";
+		enable-gpios = <&gpio0 1 0>;
+		status = "okay";
+	};
+
+	can1: sim_can1 {
+		compatible = "rm-sentry,hil-can";
+		status = "okay";
+		bitrate = <1000000>;
+		sim-board-id = <0>;
+		sim-bus-id = <1>;
+		sim-tx-port = <15000>;
+		sim-rx-port = <15011>;
+	};
+
+	can2: sim_can2 {
+		compatible = "rm-sentry,hil-can";
+		status = "okay";
+		bitrate = <1000000>;
+		sim-board-id = <0>;
+		sim-bus-id = <2>;
+		sim-tx-port = <15000>;
+		sim-rx-port = <15012>;
+	};
+
+	can3: sim_can3 {
+		compatible = "rm-sentry,hil-can";
+		status = "okay";
+		bitrate = <1000000>;
+		sim-board-id = <0>;
+		sim-bus-id = <3>;
+		sim-tx-port = <15000>;
+		sim-rx-port = <15013>;
+	};
+
+	sim_imu_carrier: sim_imu_carrier {
+		compatible = "rm-sentry,hil-imu";
+		status = "okay";
+		sim-board-id = <0>;
+		sim-rx-port = <15030>;
+	};
+
+	sim_uart_ib: sim_uart_ib {
+		compatible = "zephyr,native-tty-uart";
+		status = "okay";
+		current-speed = <115200>;
+		serial-port = "/tmp/rm_sentry_ib_g";
+	};
+
+	sim_uart_rc: sim_uart_rc {
+		compatible = "zephyr,native-tty-uart";
+		status = "okay";
+		current-speed = <115200>;
+		serial-port = "/tmp/rm_sentry_rc";
+	};
+
+	sim_uart_vision: sim_uart_vision {
+		compatible = "zephyr,native-tty-uart";
+		status = "okay";
+		current-speed = <115200>;
+		serial-port = "/tmp/rm_sentry_mcu";
+	};
+
+	sim_uart_nav: sim_uart_nav {
+		compatible = "zephyr,native-tty-uart";
+		status = "okay";
+		current-speed = <115200>;
+		serial-port = "/tmp/rm_sentry_nav";
+	};
+};
+
+&can_loopback0 {
+	status = "disabled";
+};
