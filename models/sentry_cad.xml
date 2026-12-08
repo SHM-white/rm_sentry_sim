@@ -1,0 +1,162 @@
+<mujoco model="sentry">
+  <compiler angle="radian" meshdir="/home/shm-white/rm_sentry_sim/models/sentry_cad/meshes" autolimits="true" />
+  <option timestep="0.0005" gravity="0 0 -9.81" integrator="RK4" />
+  <asset>
+    <mesh name="base_link_1" content_type="model/stl" file="base_link_1.STL" />
+    <mesh name="base_link_2" content_type="model/stl" file="base_link_2.STL" />
+    <mesh name="wheel_yaw_1_Link" content_type="model/stl" file="wheel_yaw_1_Link.STL" />
+    <mesh name="wheel_1_Link" content_type="model/stl" file="wheel_1_Link.STL" />
+    <mesh name="wheel_yaw_2_Link" content_type="model/stl" file="wheel_yaw_2_Link.STL" />
+    <mesh name="wheel_2_Link" content_type="model/stl" file="wheel_2_Link.STL" />
+    <mesh name="wheel_yaw_3_Link" content_type="model/stl" file="wheel_yaw_3_Link.STL" />
+    <mesh name="wheel_3_Link" content_type="model/stl" file="wheel_3_Link.STL" />
+    <mesh name="wheel_yaw_4_Link" content_type="model/stl" file="wheel_yaw_4_Link.STL" />
+    <mesh name="wheel_4_Link" content_type="model/stl" file="wheel_4_Link.STL" />
+    <mesh name="big_yaw_Link" content_type="model/stl" file="big_yaw_Link.STL" />
+    <mesh name="radar_L_Link" content_type="model/stl" file="radar_L_Link.STL" />
+    <mesh name="radar_R_Link" content_type="model/stl" file="radar_R_Link.STL" />
+    <mesh name="small_yaw_Link" content_type="model/stl" file="small_yaw_Link.STL" />
+    <mesh name="pitch_Link" content_type="model/stl" file="pitch_Link.STL" />
+    <texture name="skybox_tex" type="skybox" builtin="gradient" rgb1="0.12 0.16 0.22" rgb2="0.04 0.05 0.08" width="512" height="512" />
+    <texture name="grid_tex" type="2d" builtin="checker" rgb1="0.22 0.24 0.28" rgb2="0.16 0.18 0.21" width="512" height="512" />
+    <material name="grid_mat" texture="grid_tex" texrepeat="15 15" texuniform="true" />
+  </asset>
+  <worldbody>
+    <body name="base_footprint" pos="0 0 0.0">
+      <freejoint name="base_footprint_free" />
+      <body name="base_link" pos="0 0 0.172" quat="0.707107 0.707107 0 0">
+        <inertial pos="0.017534 -0.015945 -0.0020042" quat="0.705387 -0.0149497 -0.0147027 0.708512" mass="6.8146" diaginertia="0.0272122 0.0153123 0.0144645" />
+        <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.86667 0.9098 1 1" density="0" mesh="base_link_1" />
+        <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.86667 0.9098 1 1" density="0" mesh="base_link_2" />
+        <body name="wheel_yaw_1_Link" pos="-0.16617 -0.0092 -0.16617">
+          <inertial pos="-0.00084867 -0.063148 -0.0037272" quat="-0.0744633 0.702258 0.0830053 0.703135" mass="0.45497" diaginertia="0.000187331 0.000183608 7.90981e-05" />
+          <joint name="rl_steer_joint" axis="0 1 0" damping="0.02" frictionloss="0.01" armature="0.008" />
+          <geom pos="2.77556e-17 3.747e-16 3.36103e-18" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="1 1 1 1" density="0" mesh="wheel_yaw_1_Link" />
+          <geom pos="2.77556e-17 3.747e-16 3.36103e-18" quat="1 0 0 0" type="mesh" rgba="1 1 1 1" mesh="wheel_yaw_1_Link" contype="1" conaffinity="1" condim="3" friction="1.15 0.01 0.002" />
+          <body name="wheel_1_Link" pos="-0.000261409 -0.103175 -0.000787036">
+            <inertial pos="1.6777e-05 -0.000213112 -0.00218268" quat="0.47998 0.519249 -0.47998 0.519249" mass="0.0912552" diaginertia="0.000171311 8.75115e-05 8.7511e-05" />
+            <joint name="rl_drive_joint" axis="0 0 -1" damping="0.02" frictionloss="0.01" armature="0.008" />
+            <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.196078 0.196078 0.196078 1" density="0" mesh="wheel_1_Link" />
+            <geom size="0.055 0.0125" type="cylinder" rgba="0.196078 0.196078 0.196078 1" contype="1" conaffinity="1" condim="3" friction="1.15 0.01 0.002" />
+          </body>
+        </body>
+        <body name="wheel_yaw_2_Link" pos="-0.16617 -0.0092 0.16617">
+          <inertial pos="-4.31527e-05 -0.0615575 0.00372726" quat="0.0739863 0.703094 -0.0747159 0.70328" mass="0.45497" diaginertia="0.000187328 0.000173433 8.92758e-05" />
+          <joint name="rr_steer_joint" axis="0 1 0" damping="0.02" frictionloss="0.01" armature="0.008" />
+          <geom pos="-2.77556e-17 3.747e-16 -3.36103e-18" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="1 1 1 1" density="0" mesh="wheel_yaw_2_Link" />
+          <geom pos="-2.77556e-17 3.747e-16 -3.36103e-18" quat="1 0 0 0" type="mesh" rgba="1 1 1 1" mesh="wheel_yaw_2_Link" contype="1" conaffinity="1" condim="3" friction="1.15 0.01 0.002" />
+          <body name="wheel_2_Link" pos="0.000261425 -0.103175 0.000787048">
+            <inertial pos="-0.000190558 9.68819e-05 0.00218268" quat="0.164767 0.687642 -0.164767 0.687642" mass="0.0912552" diaginertia="0.000171311 8.75115e-05 8.7511e-05" />
+            <joint name="rr_drive_joint" axis="0 0 -1" damping="0.02" frictionloss="0.01" armature="0.008" />
+            <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.196078 0.196078 0.196078 1" density="0" mesh="wheel_2_Link" />
+            <geom size="0.055 0.0125" type="cylinder" rgba="0.196078 0.196078 0.196078 1" contype="1" conaffinity="1" condim="3" friction="1.15 0.01 0.002" />
+          </body>
+        </body>
+        <body name="wheel_yaw_3_Link" pos="0.16617 -0.0092 0.16617">
+          <inertial pos="0.00084867 -0.063148 0.0037273" quat="0.0744633 0.702259 -0.0830052 0.703135" mass="0.45497" diaginertia="0.000187331 0.000183608 7.90981e-05" />
+          <joint name="fr_steer_joint" axis="0 1 0" damping="0.02" frictionloss="0.01" armature="0.008" />
+          <geom pos="-3.20924e-17 4.23273e-16 -4.01155e-18" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="1 1 1 1" density="0" mesh="wheel_yaw_3_Link" />
+          <geom pos="-3.20924e-17 4.23273e-16 -4.01155e-18" quat="1 0 0 0" type="mesh" rgba="1 1 1 1" mesh="wheel_yaw_3_Link" contype="1" conaffinity="1" condim="3" friction="1.15 0.01 0.002" />
+          <body name="wheel_3_Link" pos="0.000261407 -0.103175 0.000787047">
+            <inertial pos="-1.6776e-05 -0.00021311 0.0021827" quat="0.511034 0.488717 -0.511034 0.488717" mass="0.091255" diaginertia="0.00017131 8.7512e-05 8.7511e-05" />
+            <joint name="fr_drive_joint" axis="0 0 -1" damping="0.02" frictionloss="0.01" armature="0.008" />
+            <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.19608 0.19608 0.19608 1" density="0" mesh="wheel_3_Link" />
+            <geom size="0.055 0.0125" type="cylinder" rgba="0.19608 0.19608 0.19608 1" contype="1" conaffinity="1" condim="3" friction="1.15 0.01 0.002" />
+          </body>
+        </body>
+        <body name="wheel_yaw_4_Link" pos="0.16617 -0.0092 -0.16617">
+          <inertial pos="4.3153e-05 -0.061557 -0.0037273" quat="-0.0739891 0.703093 0.0747185 0.70328" mass="0.45497" diaginertia="0.00018733 0.000173431 8.92751e-05" />
+          <joint name="fl_steer_joint" axis="0 1 0" damping="0.02" frictionloss="0.01" armature="0.008" />
+          <geom pos="2.94903e-17 3.95517e-16 3.57787e-18" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="1 1 1 1" density="0" mesh="wheel_yaw_4_Link" />
+          <geom pos="2.94903e-17 3.95517e-16 3.57787e-18" quat="1 0 0 0" type="mesh" rgba="1 1 1 1" mesh="wheel_yaw_4_Link" contype="1" conaffinity="1" condim="3" friction="1.15 0.01 0.002" />
+          <body name="wheel_4_Link" pos="-0.000261425 -0.103175 -0.000787048">
+            <inertial pos="0.000190558 9.68819e-05 -0.00218268" quat="-0.164767 0.687642 0.164767 0.687642" mass="0.0912552" diaginertia="0.000171311 8.75115e-05 8.7511e-05" />
+            <joint name="fl_drive_joint" axis="0 0 -1" damping="0.02" frictionloss="0.01" armature="0.008" />
+            <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.196078 0.196078 0.196078 1" density="0" mesh="wheel_4_Link" />
+            <geom size="0.055 0.0125" type="cylinder" rgba="0.196078 0.196078 0.196078 1" contype="1" conaffinity="1" condim="3" friction="1.15 0.01 0.002" />
+          </body>
+        </body>
+        <body name="big_yaw_Link">
+          <inertial pos="-0.0534987 0.130451 -0.000207494" quat="0.879196 -0.0243324 -0.0141682 0.475627" mass="2.88293" diaginertia="0.00869816 0.00669372 0.00644461" />
+          <joint name="big_yaw_joint" axis="0 1 0" damping="0.02" frictionloss="0.01" armature="0.008" />
+          <geom pos="3.19189e-16 -6.93889e-16 4.77049e-18" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.752941 0.752941 0.752941 1" density="0" mesh="big_yaw_Link" />
+          <geom pos="3.19189e-16 -6.93889e-16 4.77049e-18" quat="1 0 0 0" type="mesh" rgba="0.752941 0.752941 0.752941 1" mesh="big_yaw_Link" contype="0" conaffinity="0" />
+          <body name="radar_L_Link" pos="-0.1054 0.22671 -0.16098" quat="0.913545 -0.406738 0 0">
+            <inertial pos="8.2071e-08 0.38868 -1.3876e-10" quat="0.270598 0.653281 0.653281 0.270598" mass="0.265" diaginertia="7120.4 4219.4 4219.4" />
+            <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.89412 0.89412 0.89412 1" density="0" mesh="radar_L_Link" />
+            <geom quat="1 0 0 0" type="mesh" rgba="0.89412 0.89412 0.89412 1" mesh="radar_L_Link" contype="0" conaffinity="0" />
+          </body>
+          <body name="radar_R_Link" pos="0.00105 0.184697 0.132073" quat="0.953717 0.300706 0 0">
+            <inertial pos="-8.2071e-08 0.38868 1.3876e-10" quat="0.270598 0.653281 0.653281 0.270598" mass="0.265" diaginertia="7120.4 4219.4 4219.4" />
+            <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.89412 0.89412 0.89412 1" density="0" mesh="radar_R_Link" />
+            <geom quat="1 0 0 0" type="mesh" rgba="0.89412 0.89412 0.89412 1" mesh="radar_R_Link" contype="0" conaffinity="0" />
+          </body>
+          <body name="small_yaw_Link" pos="0 0.145 0">
+            <inertial pos="-0.00096301 0.076531 -0.046648" quat="0.450997 0.54469 -0.45073 0.544755" mass="0.93663" diaginertia="0.00048161 0.0003993 0.00036579" />
+            <joint name="small_yaw_joint" range="-0.349066 1.22173" actuatorfrcrange="-10 10" axis="0 1 0" damping="0.02" frictionloss="0.01" armature="0.008" limited="true" />
+            <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.86667 0.86667 0.8902 1" density="0" mesh="small_yaw_Link" />
+            <geom quat="1 0 0 0" type="mesh" rgba="0.86667 0.86667 0.8902 1" mesh="small_yaw_Link" contype="0" conaffinity="0" />
+            <body name="pitch_Link" pos="0 0.086 -0.034">
+              <inertial pos="0.101827 0.019262 0.0255912" quat="0.480209 0.514428 0.519536 0.484609" mass="0.657979" diaginertia="0.00071596 0.000545522 0.000264563" />
+              <joint name="pitch_joint" range="-0.522575 0.262823" actuatorfrcrange="-10 10" axis="0 0 -1" damping="0.02" frictionloss="0.01" armature="0.008" limited="true" />
+              <geom pos="-5.41234e-16 -1.17961e-16 -1.38778e-16" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.929412 0.929412 0.929412 1" density="0" mesh="pitch_Link" />
+              <geom pos="-5.41234e-16 -1.17961e-16 -1.38778e-16" quat="1 0 0 0" type="mesh" rgba="0.929412 0.929412 0.929412 1" mesh="pitch_Link" contype="0" conaffinity="0" />
+              <site name="imu_site" pos="0.06 0 0.035" size="0.01" rgba="1 0.2 0.2 0.9" euler="-1.57079632679 0 0" />
+              <site name="muzzle_site" pos="0.30 0 0" size="0.01" rgba="1 0.9 0.1 0.9" euler="-1.57079632679 0 0" />
+            </body>
+          </body>
+          <site name="carrier_imu_site" pos="0 0 0.04" size="0.01" rgba="0.2 0.6 1 0.8" euler="-1.57079632679 0 0" />
+        </body>
+        <site name="chassis_imu_site" pos="0 0 0.02" size="0.01" rgba="0.1 0.9 0.2 0.8" euler="-1.57079632679 0 0" />
+      </body>
+    </body>
+    <light name="sun" pos="0 0 8" dir="0.15 -0.2 -1" diffuse="0.9 0.9 0.92" />
+    <geom name="floor" type="plane" pos="0 0 0" size="25 25 0.1" material="grid_mat" contype="1" conaffinity="1" condim="3" friction="1.15 0.01 0.002" />
+  </worldbody>
+  <actuator>
+    <motor name="rl_steer_motor" joint="rl_steer_joint" gear="0.741" ctrllimited="true" ctrlrange="-2.0 2.0" />
+    <motor name="rl_drive_motor" joint="rl_drive_joint" gear="0.3" ctrllimited="true" ctrlrange="-20.0 20.0" />
+    <motor name="rr_steer_motor" joint="rr_steer_joint" gear="0.741" ctrllimited="true" ctrlrange="-2.0 2.0" />
+    <motor name="rr_drive_motor" joint="rr_drive_joint" gear="0.3" ctrllimited="true" ctrlrange="-20.0 20.0" />
+    <motor name="fr_steer_motor" joint="fr_steer_joint" gear="0.741" ctrllimited="true" ctrlrange="-2.0 2.0" />
+    <motor name="fr_drive_motor" joint="fr_drive_joint" gear="0.3" ctrllimited="true" ctrlrange="-20.0 20.0" />
+    <motor name="fl_steer_motor" joint="fl_steer_joint" gear="0.741" ctrllimited="true" ctrlrange="-2.0 2.0" />
+    <motor name="fl_drive_motor" joint="fl_drive_joint" gear="0.3" ctrllimited="true" ctrlrange="-20.0 20.0" />
+    <motor name="big_yaw_motor" joint="big_yaw_joint" gear="1.0" ctrllimited="true" ctrlrange="-10.0 10.0" />
+    <motor name="small_yaw_motor" joint="small_yaw_joint" gear="0.741" ctrllimited="true" ctrlrange="-3.0 3.0" />
+    <motor name="pitch_motor" joint="pitch_joint" gear="1.0" ctrllimited="true" ctrlrange="-10.0 10.0" />
+  </actuator>
+  <sensor>
+    <gyro name="head_imu_gyro" site="imu_site" />
+    <accelerometer name="head_imu_accel" site="imu_site" />
+    <framequat name="head_imu_quat" objtype="site" objname="imu_site" />
+    <gyro name="carrier_imu_gyro" site="carrier_imu_site" />
+    <accelerometer name="carrier_imu_accel" site="carrier_imu_site" />
+    <framequat name="carrier_imu_quat" objtype="site" objname="carrier_imu_site" />
+    <gyro name="chassis_imu_gyro" site="chassis_imu_site" />
+    <accelerometer name="chassis_imu_accel" site="chassis_imu_site" />
+    <framequat name="chassis_imu_quat" objtype="site" objname="chassis_imu_site" />
+    <jointpos name="rl_steer_joint_pos" joint="rl_steer_joint" />
+    <jointvel name="rl_steer_joint_vel" joint="rl_steer_joint" />
+    <jointpos name="rl_drive_joint_pos" joint="rl_drive_joint" />
+    <jointvel name="rl_drive_joint_vel" joint="rl_drive_joint" />
+    <jointpos name="rr_steer_joint_pos" joint="rr_steer_joint" />
+    <jointvel name="rr_steer_joint_vel" joint="rr_steer_joint" />
+    <jointpos name="rr_drive_joint_pos" joint="rr_drive_joint" />
+    <jointvel name="rr_drive_joint_vel" joint="rr_drive_joint" />
+    <jointpos name="fr_steer_joint_pos" joint="fr_steer_joint" />
+    <jointvel name="fr_steer_joint_vel" joint="fr_steer_joint" />
+    <jointpos name="fr_drive_joint_pos" joint="fr_drive_joint" />
+    <jointvel name="fr_drive_joint_vel" joint="fr_drive_joint" />
+    <jointpos name="fl_steer_joint_pos" joint="fl_steer_joint" />
+    <jointvel name="fl_steer_joint_vel" joint="fl_steer_joint" />
+    <jointpos name="fl_drive_joint_pos" joint="fl_drive_joint" />
+    <jointvel name="fl_drive_joint_vel" joint="fl_drive_joint" />
+    <jointpos name="big_yaw_joint_pos" joint="big_yaw_joint" />
+    <jointvel name="big_yaw_joint_vel" joint="big_yaw_joint" />
+    <jointpos name="small_yaw_joint_pos" joint="small_yaw_joint" />
+    <jointvel name="small_yaw_joint_vel" joint="small_yaw_joint" />
+    <jointpos name="pitch_joint_pos" joint="pitch_joint" />
+    <jointvel name="pitch_joint_vel" joint="pitch_joint" />
+  </sensor>
+</mujoco>

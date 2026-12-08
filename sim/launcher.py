@@ -29,6 +29,7 @@ PREFS_FILE = BUILD_FW / "launcher_prefs.json"
 DEFAULT_PREFS: dict[str, Any] = {
     "sim_type": "hil",
     "fw_ref": "main",
+    "model_path": "models/sentry_lite.xml",
     "hil_mode": "manual",
     "sim_mode": "mpc",
     "with_mpc": True,
@@ -142,12 +143,38 @@ def _build_cmd(sim_type: str, fw_ref: str, force_rebuild: bool) -> list[str]:
     return ["bash", str(PROJECT_ROOT / "scripts" / "setup.sh"), "--ref", fw_ref, "--skip-pip"]
 
 
+def _available_models() -> list[tuple[str, str]]:
+    """Return available MJCF models under models/ as (rel_path, label)."""
+    known = [
+        ("models/sentry_lite.xml", "sentry_lite.xml (URDF 简化几何体，默认)"),
+        ("models/sentry_cad.xml", "sentry_cad.xml (SolidWorks 完整 STL 网格)"),
+        ("models/sentry.xml", "sentry.xml (内置占位几何体)"),
+    ]
+    out: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for rel, label in known:
+        if (PROJECT_ROOT / rel).is_file():
+            out.append((rel, label))
+            seen.add(rel)
+    models_dir = PROJECT_ROOT / "models"
+    if models_dir.is_dir():
+        for p in sorted(models_dir.glob("*.xml")):
+            rel = f"models/{p.name}"
+            if rel not in seen:
+                out.append((rel, p.name))
+    return out or [("models/sentry_lite.xml", "sentry_lite.xml")]
+
+
 def _run_cmd(prefs: dict[str, Any], from_gui: bool) -> list[str]:
     py = sys.executable
+    model_rel = str(prefs.get("model_path", "models/sentry_lite.xml"))
+    model_arg = str(PROJECT_ROOT / model_rel)
     if prefs["sim_type"] == "hil":
         cmd = [
             py,
             str(PROJECT_ROOT / "sim" / "run_hil.py"),
+            "--model",
+            model_arg,
             "--start-mode",
             str(prefs["hil_mode"]),
             "--traj",
@@ -170,6 +197,8 @@ def _run_cmd(prefs: dict[str, Any], from_gui: bool) -> list[str]:
     cmd = [
         py,
         str(PROJECT_ROOT / "sim" / "run_sim.py"),
+        "--model",
+        model_arg,
         "--mode",
         str(prefs["sim_mode"]),
         "--traj",
@@ -203,7 +232,7 @@ def _run_gui() -> int:
     root = tk.Tk()
     root.title("SkyWalker 哨兵 MuJoCo 仿真启动器")
     root.configure(bg="#161b22")
-    root.minsize(700, 650)
+    root.minsize(700, 720)
 
     style = ttk.Style(root)
     try:
@@ -237,6 +266,12 @@ def _run_gui() -> int:
     # ---- Variables ----
     sim_type_var = tk.StringVar(value=str(prefs["sim_type"]))
     fw_ref_var = tk.StringVar(value=str(prefs["fw_ref"]))
+    models = _available_models()
+    model_keys = [m[0] for m in models]
+    saved_model = str(prefs.get("model_path", "models/sentry_lite.xml"))
+    if saved_model not in model_keys:
+        saved_model = model_keys[0]
+    model_var = tk.StringVar(value=saved_model)
     hil_mode_var = tk.StringVar(value=str(prefs["hil_mode"]))
     sim_mode_var = tk.StringVar(value=str(prefs["sim_mode"]))
     with_mpc_var = tk.BooleanVar(value=bool(prefs["with_mpc"]))
@@ -293,6 +328,28 @@ def _run_gui() -> int:
         value="sim",
         variable=sim_type_var,
     ).pack(anchor="w", pady=1)
+
+    model_row = ttk.Frame(mode_card)
+    model_row.pack(fill="x", pady=(6, 0))
+    ttk.Label(model_row, text="机器人模型：").pack(side="left")
+    model_labels = {rel: lbl for rel, lbl in models}
+    model_combo = ttk.Combobox(
+        model_row,
+        state="readonly",
+        values=[model_labels[rel] for rel, _ in models],
+        width=48,
+    )
+    model_combo.set(model_labels.get(model_var.get(), models[0][1]))
+    model_combo.pack(side="left", padx=6)
+
+    def _on_model_combo(_evt: Any = None) -> None:
+        sel = model_combo.get()
+        for rel, lbl in models:
+            if lbl == sel:
+                model_var.set(rel)
+                break
+
+    model_combo.bind("<<ComboboxSelected>>", _on_model_combo)
 
     # ---- Section 3: Parameters ----
     param_card = ttk.Labelframe(container, text=" 3. 初始档位与仿真参数 ", style="Card.TLabelframe", padding=10)
@@ -370,6 +427,7 @@ def _run_gui() -> int:
         return {
             "sim_type": sim_type_var.get(),
             "fw_ref": fw_ref_var.get(),
+            "model_path": model_var.get(),
             "hil_mode": hil_mode_var.get(),
             "sim_mode": sim_mode_var.get(),
             "with_mpc": bool(with_mpc_var.get()),
@@ -665,6 +723,12 @@ def _run_tui() -> int:
         ],
         str(prefs["sim_type"]),
     )
+    models = _available_models()
+    model_keys = [m[0] for m in models]
+    cur_model = str(prefs.get("model_path", "models/sentry_lite.xml"))
+    if cur_model not in model_keys:
+        cur_model = model_keys[0]
+    prefs["model_path"] = _ask_choice("3) 选择机器人模型:", models, cur_model)
     if prefs["sim_type"] == "hil":
         prefs["hil_mode"] = _ask_choice(
             "3) 选择 HIL 启动档位:",
