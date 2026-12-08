@@ -1,0 +1,1116 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="sentry_lite">
+  <!-- SI units. Joint zero = source SolidWorks Default configuration pose. +X forward, +Y left, +Z up. -->
+  <!-- Simple geometry with per-link inertial data from the corresponding source instance group. -->
+  <link name="base_footprint" />
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0.00162657369037 -0.0112807030535 0.106261576483" rpy="0 0 0" />
+      <mass value="9.807563618957017" />
+      <inertia ixx="0.231233273083" ixy="-0.000977579288382" ixz="0.000310369886643" iyy="0.203470193017" iyz="6.46643810993e-05" izz="0.401779988832" />
+    </inertial>
+    <visual name="Lower_frame">
+      <origin xyz="0.00011121903 0.000462855229 0.041062432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.277 0.275 0.062" />
+      </geometry>
+      <material name="Lower_frame_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Lower_frame">
+      <origin xyz="0.00011121903 0.000462855229 0.041062432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.277 0.275 0.062" />
+      </geometry>
+    </collision>
+    <visual name="Cross_frame">
+      <origin xyz="0.00011121903 -3.7144771e-05 0.084562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.343 0.342 0.025" />
+      </geometry>
+      <material name="Cross_frame_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Cross_frame">
+      <origin xyz="0.00011121903 -3.7144771e-05 0.084562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.343 0.342 0.025" />
+      </geometry>
+    </collision>
+    <visual name="Central_deck">
+      <origin xyz="-0.00088878097 -0.000537144771 0.108562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.211 0.219 0.023" />
+      </geometry>
+      <material name="Central_deck_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+    <collision name="Central_deck">
+      <origin xyz="-0.00088878097 -0.000537144771 0.108562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.211 0.219 0.023" />
+      </geometry>
+    </collision>
+    <visual name="Front_panel">
+      <origin xyz="0.25052432011 0 0.161672344212" rpy="0 0 0" />
+      <geometry>
+        <box size="0.019 0.141 0.130651759488" />
+      </geometry>
+      <material name="Front_panel_color">
+        <color rgba="0.31 0.43 0.51 1" />
+      </material>
+    </visual>
+    <collision name="Front_panel">
+      <origin xyz="0.25052432011 0 0.161672344212" rpy="0 0 0" />
+      <geometry>
+        <box size="0.019 0.141 0.130651759488" />
+      </geometry>
+    </collision>
+    <visual name="Rear_panel">
+      <origin xyz="-0.25052422421 0 0.161672344212" rpy="0 0 0" />
+      <geometry>
+        <box size="0.019 0.141 0.130651759488" />
+      </geometry>
+      <material name="Rear_panel_color">
+        <color rgba="0.31 0.43 0.51 1" />
+      </material>
+    </visual>
+    <collision name="Rear_panel">
+      <origin xyz="-0.25052422421 0 0.161672344212" rpy="0 0 0" />
+      <geometry>
+        <box size="0.019 0.141 0.130651759488" />
+      </geometry>
+    </collision>
+    <visual name="Left_panel">
+      <origin xyz="0.00020009673 0.250524335719 0.161672344212" rpy="0 0 0" />
+      <geometry>
+        <box size="0.141 0.019 0.130651759488" />
+      </geometry>
+      <material name="Left_panel_color">
+        <color rgba="0.31 0.43 0.51 1" />
+      </material>
+    </visual>
+    <collision name="Left_panel">
+      <origin xyz="0.00020009673 0.250524335719 0.161672344212" rpy="0 0 0" />
+      <geometry>
+        <box size="0.141 0.019 0.130651759488" />
+      </geometry>
+    </collision>
+    <visual name="Right_panel">
+      <origin xyz="9.58999999412e-08 -0.250524304512 0.161672344212" rpy="0 0 0" />
+      <geometry>
+        <box size="0.141 0.019 0.130651759488" />
+      </geometry>
+      <material name="Right_panel_color">
+        <color rgba="0.31 0.43 0.51 1" />
+      </material>
+    </visual>
+    <collision name="Right_panel">
+      <origin xyz="9.58999999412e-08 -0.250524304512 0.161672344212" rpy="0 0 0" />
+      <geometry>
+        <box size="0.141 0.019 0.130651759488" />
+      </geometry>
+    </collision>
+    <visual name="Support_Front_panel">
+      <origin xyz="0.18561121903 -3.7144771e-05 0.103562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.126 0.1 0.035" />
+      </geometry>
+      <material name="Support_Front_panel_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Support_Front_panel">
+      <origin xyz="0.18561121903 -3.7144771e-05 0.103562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.126 0.1 0.035" />
+      </geometry>
+    </collision>
+    <visual name="Support_Rear_panel">
+      <origin xyz="-0.18438878097 -3.7144771e-05 0.103562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.132 0.1 0.035" />
+      </geometry>
+      <material name="Support_Rear_panel_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Support_Rear_panel">
+      <origin xyz="-0.18438878097 -3.7144771e-05 0.103562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.132 0.1 0.035" />
+      </geometry>
+    </collision>
+    <visual name="Support_Left_panel">
+      <origin xyz="0.00061121903 0.180962855229 0.103562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.102 0.142 0.035" />
+      </geometry>
+      <material name="Support_Left_panel_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Support_Left_panel">
+      <origin xyz="0.00061121903 0.180962855229 0.103562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.102 0.142 0.035" />
+      </geometry>
+    </collision>
+    <visual name="Support_Right_panel">
+      <origin xyz="0.00061121903 -0.180037144771 0.103562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.102 0.142 0.035" />
+      </geometry>
+      <material name="Support_Right_panel_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Support_Right_panel">
+      <origin xyz="0.00061121903 -0.180037144771 0.103562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.102 0.142 0.035" />
+      </geometry>
+    </collision>
+    <visual name="Support_front_left_bearing">
+      <origin xyz="0.166170189485 0.166170093578 0.108062432589" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.033" length="0.015" />
+      </geometry>
+      <material name="Support_front_left_bearing_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+    <collision name="Support_front_left_bearing">
+      <origin xyz="0.166170189485 0.166170093578 0.108062432589" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.033" length="0.015" />
+      </geometry>
+    </collision>
+    <visual name="Support_front_left_shelf">
+      <origin xyz="0.129670189485 0.127670093578 0.111562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.115 0.119 0.019" />
+      </geometry>
+      <material name="Support_front_left_shelf_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Support_front_left_shelf">
+      <origin xyz="0.129670189485 0.127670093578 0.111562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.115 0.119 0.019" />
+      </geometry>
+    </collision>
+    <visual name="Support_front_right_bearing">
+      <origin xyz="0.166170189485 -0.166170077975 0.108062432589" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.033" length="0.015" />
+      </geometry>
+      <material name="Support_front_right_bearing_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+    <collision name="Support_front_right_bearing">
+      <origin xyz="0.166170189485 -0.166170077975 0.108062432589" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.033" length="0.015" />
+      </geometry>
+    </collision>
+    <visual name="Support_front_right_shelf">
+      <origin xyz="0.129670189485 -0.127670077975 0.111562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.115 0.119 0.019" />
+      </geometry>
+      <material name="Support_front_right_shelf_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Support_front_right_shelf">
+      <origin xyz="0.129670189485 -0.127670077975 0.111562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.115 0.119 0.019" />
+      </geometry>
+    </collision>
+    <visual name="Support_rear_left_bearing">
+      <origin xyz="-0.16616999602 0.16617010304 0.108062432589" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.033" length="0.015" />
+      </geometry>
+      <material name="Support_rear_left_bearing_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+    <collision name="Support_rear_left_bearing">
+      <origin xyz="-0.16616999602 0.16617010304 0.108062432589" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.033" length="0.015" />
+      </geometry>
+    </collision>
+    <visual name="Support_rear_left_shelf">
+      <origin xyz="-0.12966999602 0.12767010304 0.111562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.115 0.119 0.019" />
+      </geometry>
+      <material name="Support_rear_left_shelf_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Support_rear_left_shelf">
+      <origin xyz="-0.12966999602 0.12767010304 0.111562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.115 0.119 0.019" />
+      </geometry>
+    </collision>
+    <visual name="Support_rear_right_bearing">
+      <origin xyz="-0.166169997675 -0.166170093579 0.108062432589" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.033" length="0.015" />
+      </geometry>
+      <material name="Support_rear_right_bearing_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+    <collision name="Support_rear_right_bearing">
+      <origin xyz="-0.166169997675 -0.166170093579 0.108062432589" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.033" length="0.015" />
+      </geometry>
+    </collision>
+    <visual name="Support_rear_right_shelf">
+      <origin xyz="-0.129669997675 -0.127670093579 0.111562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.115 0.119 0.019" />
+      </geometry>
+      <material name="Support_rear_right_shelf_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Support_rear_right_shelf">
+      <origin xyz="-0.129669997675 -0.127670093579 0.111562432589" rpy="0 0 0" />
+      <geometry>
+        <box size="0.115 0.119 0.019" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="front_left_steer">
+    <inertial>
+      <origin xyz="-0.00221712004843 -0.014189072147 -0.0763209008461" rpy="0 0 0" />
+      <mass value="0.4919017722081868" />
+      <inertia ixx="0.000946123153533" ixy="5.48586305404e-06" ixz="5.07799421975e-05" iyy="0.000825902348451" iyz="-0.000115290293967" izz="0.000758254002345" />
+    </inertial>
+    <visual name="Steering_mount">
+      <origin xyz="0 0 -0.003112115311" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.028" length="0.018" />
+      </geometry>
+      <material name="Steering_mount_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+    <collision name="Steering_mount">
+      <origin xyz="0 0 -0.003112115311" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.028" length="0.018" />
+      </geometry>
+    </collision>
+    <visual name="Motor_side">
+      <origin xyz="-0.024250000005 -0.0271 -0.0499352026345" rpy="0 0 0" />
+      <geometry>
+        <box size="0.0925 0.004 0.087870405269" />
+      </geometry>
+      <material name="Motor_side_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Motor_side">
+      <origin xyz="-0.024250000005 -0.0271 -0.0499352026345" rpy="0 0 0" />
+      <geometry>
+        <box size="0.0925 0.004 0.087870405269" />
+      </geometry>
+    </collision>
+    <visual name="Axle_side">
+      <origin xyz="-0.024250000005 0.0269 -0.0499352026345" rpy="0 0 0" />
+      <geometry>
+        <box size="0.0925 0.004 0.087870405269" />
+      </geometry>
+      <material name="Axle_side_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Axle_side">
+      <origin xyz="-0.024250000005 0.0269 -0.0499352026345" rpy="0 0 0" />
+      <geometry>
+        <box size="0.0925 0.004 0.087870405269" />
+      </geometry>
+    </collision>
+    <visual name="Fork_bridge">
+      <origin xyz="-0.0005 0 -0.020112115311" rpy="0 0 0" />
+      <geometry>
+        <box size="0.063 0.068 0.012" />
+      </geometry>
+      <material name="Fork_bridge_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Fork_bridge">
+      <origin xyz="-0.0005 0 -0.020112115311" rpy="0 0 0" />
+      <geometry>
+        <box size="0.063 0.068 0.012" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="front_left_wheel">
+    <inertial>
+      <origin xyz="0.00135472046402 -0.00378917035152 0.000809670265427" rpy="0 0 0" />
+      <mass value="0.2747679588220198" />
+      <inertia ixx="0.000265534219147" ixy="-1.03841279437e-05" ixz="-4.20578948632e-06" iyy="0.000232182832471" iyz="-7.10418253247e-06" izz="0.000268129402312" />
+    </inertial>
+    <visual name="Tire">
+      <origin xyz="0 0 0" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.055" length="0.025" />
+      </geometry>
+      <material name="Tire_color">
+        <color rgba="0.13 0.15 0.17 1" />
+      </material>
+    </visual>
+    <collision name="Tire">
+      <origin xyz="0 0 0" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.055" length="0.025" />
+      </geometry>
+    </collision>
+    <visual name="Hub">
+      <origin xyz="0 0 0" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.023" length="0.034" />
+      </geometry>
+      <material name="Hub_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+    <visual name="Support_wheel_axle">
+      <origin xyz="0 0 0" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.009" length="0.073" />
+      </geometry>
+      <material name="Support_wheel_axle_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="front_right_steer">
+    <inertial>
+      <origin xyz="-0.00221712004839 -0.0141890721472 -0.0763209008461" rpy="0 0 0" />
+      <mass value="0.4919017722081868" />
+      <inertia ixx="0.000946123153533" ixy="5.48586305404e-06" ixz="5.07799421975e-05" iyy="0.000825902348451" iyz="-0.000115290293967" izz="0.000758254002345" />
+    </inertial>
+    <visual name="Steering_mount">
+      <origin xyz="0 0 -0.003112115311" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.028" length="0.018" />
+      </geometry>
+      <material name="Steering_mount_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+    <collision name="Steering_mount">
+      <origin xyz="0 0 -0.003112115311" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.028" length="0.018" />
+      </geometry>
+    </collision>
+    <visual name="Motor_side">
+      <origin xyz="-0.024250000005 -0.0271 -0.0499352026345" rpy="0 0 0" />
+      <geometry>
+        <box size="0.0925 0.004 0.087870405269" />
+      </geometry>
+      <material name="Motor_side_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Motor_side">
+      <origin xyz="-0.024250000005 -0.0271 -0.0499352026345" rpy="0 0 0" />
+      <geometry>
+        <box size="0.0925 0.004 0.087870405269" />
+      </geometry>
+    </collision>
+    <visual name="Axle_side">
+      <origin xyz="-0.024250000005 0.0269 -0.0499352026345" rpy="0 0 0" />
+      <geometry>
+        <box size="0.0925 0.004 0.087870405269" />
+      </geometry>
+      <material name="Axle_side_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Axle_side">
+      <origin xyz="-0.024250000005 0.0269 -0.0499352026345" rpy="0 0 0" />
+      <geometry>
+        <box size="0.0925 0.004 0.087870405269" />
+      </geometry>
+    </collision>
+    <visual name="Fork_bridge">
+      <origin xyz="-0.0005 0 -0.020112115311" rpy="0 0 0" />
+      <geometry>
+        <box size="0.063 0.068 0.012" />
+      </geometry>
+      <material name="Fork_bridge_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Fork_bridge">
+      <origin xyz="-0.0005 0 -0.020112115311" rpy="0 0 0" />
+      <geometry>
+        <box size="0.063 0.068 0.012" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="front_right_wheel">
+    <inertial>
+      <origin xyz="0.00135472046406 -0.0037891703517 0.000809670265416" rpy="0 0 0" />
+      <mass value="0.2747679588220195" />
+      <inertia ixx="0.000265534219147" ixy="-1.03841279437e-05" ixz="-4.20578948632e-06" iyy="0.000232182832471" iyz="-7.10418253247e-06" izz="0.000268129402312" />
+    </inertial>
+    <visual name="Tire">
+      <origin xyz="0 0 0" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.055" length="0.025" />
+      </geometry>
+      <material name="Tire_color">
+        <color rgba="0.13 0.15 0.17 1" />
+      </material>
+    </visual>
+    <collision name="Tire">
+      <origin xyz="0 0 0" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.055" length="0.025" />
+      </geometry>
+    </collision>
+    <visual name="Hub">
+      <origin xyz="0 0 0" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.023" length="0.034" />
+      </geometry>
+      <material name="Hub_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+    <visual name="Support_wheel_axle">
+      <origin xyz="0 0 0" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.009" length="0.073" />
+      </geometry>
+      <material name="Support_wheel_axle_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="rear_left_steer">
+    <inertial>
+      <origin xyz="0.00221711918952 0.0141890722817 -0.0763209008461" rpy="0 0 0" />
+      <mass value="0.4919017722081868" />
+      <inertia ixx="0.000946123152866" ixy="5.48587035312e-06" ixz="-5.07799491972e-05" iyy="0.000825902349117" iyz="0.000115290290884" izz="0.000758254002345" />
+    </inertial>
+    <visual name="Steering_mount">
+      <origin xyz="0 0 -0.003112115311" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.028" length="0.018" />
+      </geometry>
+      <material name="Steering_mount_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+    <collision name="Steering_mount">
+      <origin xyz="0 0 -0.003112115311" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.028" length="0.018" />
+      </geometry>
+    </collision>
+    <visual name="Motor_side">
+      <origin xyz="0.02424999836 0.0271000014723 -0.0499352026345" rpy="0 0 0" />
+      <geometry>
+        <box size="0.09250000024 0.004000005616 0.087870405269" />
+      </geometry>
+      <material name="Motor_side_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Motor_side">
+      <origin xyz="0.02424999836 0.0271000014723 -0.0499352026345" rpy="0 0 0" />
+      <geometry>
+        <box size="0.09250000024 0.004000005616 0.087870405269" />
+      </geometry>
+    </collision>
+    <visual name="Axle_side">
+      <origin xyz="0.02425000164 -0.0268999985277 -0.0499352026345" rpy="0 0 0" />
+      <geometry>
+        <box size="0.09250000024 0.004000005616 0.087870405269" />
+      </geometry>
+      <material name="Axle_side_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Axle_side">
+      <origin xyz="0.02425000164 -0.0268999985277 -0.0499352026345" rpy="0 0 0" />
+      <geometry>
+        <box size="0.09250000024 0.004000005616 0.087870405269" />
+      </geometry>
+    </collision>
+    <visual name="Fork_bridge">
+      <origin xyz="-0.0005 0 -0.020112115311" rpy="0 0 0" />
+      <geometry>
+        <box size="0.063 0.068 0.012" />
+      </geometry>
+      <material name="Fork_bridge_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Fork_bridge">
+      <origin xyz="-0.0005 0 -0.020112115311" rpy="0 0 0" />
+      <geometry>
+        <box size="0.063 0.068 0.012" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="rear_left_wheel">
+    <inertial>
+      <origin xyz="-0.00135472069794 0.00378917026927 0.000809670265417" rpy="0 0 0" />
+      <mass value="0.2747679588220195" />
+      <inertia ixx="0.000265534220408" ixy="-1.03841259188e-05" ixz="4.20578905499e-06" iyy="0.00023218283121" iyz="7.10418278782e-06" izz="0.000268129402312" />
+    </inertial>
+    <visual name="Tire">
+      <origin xyz="0 0 0" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.055" length="0.025" />
+      </geometry>
+      <material name="Tire_color">
+        <color rgba="0.13 0.15 0.17 1" />
+      </material>
+    </visual>
+    <collision name="Tire">
+      <origin xyz="0 0 0" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.055" length="0.025" />
+      </geometry>
+    </collision>
+    <visual name="Hub">
+      <origin xyz="0 0 0" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.023" length="0.034" />
+      </geometry>
+      <material name="Hub_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+    <visual name="Support_wheel_axle">
+      <origin xyz="0 0 0" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.009" length="0.073" />
+      </geometry>
+      <material name="Support_wheel_axle_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="rear_right_steer">
+    <inertial>
+      <origin xyz="0.00221712004669 0.014189072147 -0.0763209008461" rpy="0 0 0" />
+      <mass value="0.4919017722081868" />
+      <inertia ixx="0.000946123153533" ixy="5.48586305405e-06" ixz="-5.07799421975e-05" iyy="0.000825902348451" iyz="0.000115290293967" izz="0.000758254002345" />
+    </inertial>
+    <visual name="Steering_mount">
+      <origin xyz="0 0 -0.003112115311" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.028" length="0.018" />
+      </geometry>
+      <material name="Steering_mount_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+    <collision name="Steering_mount">
+      <origin xyz="0 0 -0.003112115311" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.028" length="0.018" />
+      </geometry>
+    </collision>
+    <visual name="Motor_side">
+      <origin xyz="0.024250000005 0.0271 -0.0499352026345" rpy="0 0 0" />
+      <geometry>
+        <box size="0.0925 0.004 0.087870405269" />
+      </geometry>
+      <material name="Motor_side_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Motor_side">
+      <origin xyz="0.024250000005 0.0271 -0.0499352026345" rpy="0 0 0" />
+      <geometry>
+        <box size="0.0925 0.004 0.087870405269" />
+      </geometry>
+    </collision>
+    <visual name="Axle_side">
+      <origin xyz="0.024250000005 -0.0269 -0.0499352026345" rpy="0 0 0" />
+      <geometry>
+        <box size="0.0925 0.004 0.087870405269" />
+      </geometry>
+      <material name="Axle_side_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Axle_side">
+      <origin xyz="0.024250000005 -0.0269 -0.0499352026345" rpy="0 0 0" />
+      <geometry>
+        <box size="0.0925 0.004 0.087870405269" />
+      </geometry>
+    </collision>
+    <visual name="Fork_bridge">
+      <origin xyz="-0.0005 0 -0.020112115311" rpy="0 0 0" />
+      <geometry>
+        <box size="0.063 0.068 0.012" />
+      </geometry>
+      <material name="Fork_bridge_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Fork_bridge">
+      <origin xyz="-0.0005 0 -0.020112115311" rpy="0 0 0" />
+      <geometry>
+        <box size="0.063 0.068 0.012" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="rear_right_wheel">
+    <inertial>
+      <origin xyz="-0.00135472046576 0.00378917035151 0.000809670265427" rpy="0 0 0" />
+      <mass value="0.2747679588220195" />
+      <inertia ixx="0.000265534219147" ixy="-1.03841279437e-05" ixz="4.20578948632e-06" iyy="0.000232182832471" iyz="7.10418253247e-06" izz="0.000268129402312" />
+    </inertial>
+    <visual name="Tire">
+      <origin xyz="0 0 0" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.055" length="0.025" />
+      </geometry>
+      <material name="Tire_color">
+        <color rgba="0.13 0.15 0.17 1" />
+      </material>
+    </visual>
+    <collision name="Tire">
+      <origin xyz="0 0 0" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.055" length="0.025" />
+      </geometry>
+    </collision>
+    <visual name="Hub">
+      <origin xyz="0 0 0" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.023" length="0.034" />
+      </geometry>
+      <material name="Hub_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+    <visual name="Support_wheel_axle">
+      <origin xyz="0 0 0" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.009" length="0.073" />
+      </geometry>
+      <material name="Support_wheel_axle_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="large_yaw_link">
+    <inertial>
+      <origin xyz="-0.0822580265641 -0.00298655680285 0.116958222415" rpy="0 0 0" />
+      <mass value="7.721730585782182" />
+      <inertia ixx="0.133178950386" ixy="0.00750154246137" ixz="0.0241590510965" iyy="0.168378771156" iyz="0.00102133003874" izz="0.117610131105" />
+    </inertial>
+    <visual name="Yaw_mount">
+      <origin xyz="0 0 0.001687884689" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.061" length="0.028" />
+      </geometry>
+      <material name="Yaw_mount_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+    <collision name="Yaw_mount">
+      <origin xyz="0 0 0.001687884689" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.061" length="0.028" />
+      </geometry>
+    </collision>
+    <visual name="Lower_enclosure">
+      <origin xyz="0.01911121903 -3.7144771e-05 0.072187884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.231 0.176 0.113" />
+      </geometry>
+      <material name="Lower_enclosure_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Lower_enclosure">
+      <origin xyz="0.01911121903 -3.7144771e-05 0.072187884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.231 0.176 0.113" />
+      </geometry>
+    </collision>
+    <visual name="Electronics_enclosure">
+      <origin xyz="-0.16888878097 -3.7144771e-05 0.186687884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.111 0.188 0.124" />
+      </geometry>
+      <material name="Electronics_enclosure_color">
+        <color rgba="0.36 0.47 0.54 1" />
+      </material>
+    </visual>
+    <collision name="Electronics_enclosure">
+      <origin xyz="-0.16888878097 -3.7144771e-05 0.186687884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.111 0.188 0.124" />
+      </geometry>
+    </collision>
+    <visual name="Left_sensor">
+      <origin xyz="-0.11838878097 0.164462855229 0.228687884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.104 0.081 0.104" />
+      </geometry>
+      <material name="Left_sensor_color">
+        <color rgba="0.16 0.21 0.25 1" />
+      </material>
+    </visual>
+    <collision name="Left_sensor">
+      <origin xyz="-0.11838878097 0.164462855229 0.228687884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.104 0.081 0.104" />
+      </geometry>
+    </collision>
+    <visual name="Right_sensor">
+      <origin xyz="0.00061121903 -0.138037144771 0.199687884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.094 0.09 0.086" />
+      </geometry>
+      <material name="Right_sensor_color">
+        <color rgba="0.16 0.21 0.25 1" />
+      </material>
+    </visual>
+    <collision name="Right_sensor">
+      <origin xyz="0.00061121903 -0.138037144771 0.199687884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.094 0.09 0.086" />
+      </geometry>
+    </collision>
+    <visual name="Rear_sensor">
+      <origin xyz="-0.24438878097 -3.7144771e-05 0.187687884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.04 0.078 0.096" />
+      </geometry>
+      <material name="Rear_sensor_color">
+        <color rgba="0.16 0.21 0.25 1" />
+      </material>
+    </visual>
+    <collision name="Rear_sensor">
+      <origin xyz="-0.24438878097 -3.7144771e-05 0.187687884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.04 0.078 0.096" />
+      </geometry>
+    </collision>
+    <visual name="Support_electronics_tray">
+      <origin xyz="-0.11538878097 0.000462855229 0.122687884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.142 0.191 0.022" />
+      </geometry>
+      <material name="Support_electronics_tray_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Support_electronics_tray">
+      <origin xyz="-0.11538878097 0.000462855229 0.122687884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.142 0.191 0.022" />
+      </geometry>
+    </collision>
+    <visual name="Support_left_sensor">
+      <origin xyz="-0.11238878097 0.108962855229 0.151687884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.058 0.086 0.07" />
+      </geometry>
+      <material name="Support_left_sensor_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Support_left_sensor">
+      <origin xyz="-0.11238878097 0.108962855229 0.151687884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.058 0.086 0.07" />
+      </geometry>
+    </collision>
+    <visual name="Support_right_sensor">
+      <origin xyz="-0.00238878097 -0.093037144771 0.142187884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.054 0.054 0.051" />
+      </geometry>
+      <material name="Support_right_sensor_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Support_right_sensor">
+      <origin xyz="-0.00238878097 -0.093037144771 0.142187884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.054 0.054 0.051" />
+      </geometry>
+    </collision>
+    <visual name="Support_rear_sensor">
+      <origin xyz="-0.22288878097 -0.000537144771 0.190187884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.023 0.063 0.067" />
+      </geometry>
+      <material name="Support_rear_sensor_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Support_rear_sensor">
+      <origin xyz="-0.22288878097 -0.000537144771 0.190187884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.023 0.063 0.067" />
+      </geometry>
+    </collision>
+    <visual name="Support_small_yaw_bearing">
+      <origin xyz="0 0 0.136687884689" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.035" length="0.023" />
+      </geometry>
+      <material name="Support_small_yaw_bearing_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+    <collision name="Support_small_yaw_bearing">
+      <origin xyz="0 0 0.136687884689" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.035" length="0.023" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="small_yaw_link">
+    <inertial>
+      <origin xyz="0.00305793055466 0.0393053457648 0.0755404895191" rpy="0 0 0" />
+      <mass value="1.076175431855417" />
+      <inertia ixx="0.00200900058212" ixy="0.000174790728166" ixz="-9.44066304328e-05" iyy="0.00152221970488" iyz="-0.000374681144485" izz="0.00193379279983" />
+    </inertial>
+    <visual name="Gimbal_mount">
+      <origin xyz="0.00511121903 0.000462855229 0.007187884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.077 0.077 0.013" />
+      </geometry>
+      <material name="Gimbal_mount_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+    <collision name="Gimbal_mount">
+      <origin xyz="0.00511121903 0.000462855229 0.007187884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.077 0.077 0.013" />
+      </geometry>
+    </collision>
+    <visual name="Left_upright">
+      <origin xyz="-0.00838878097 0.034962855229 0.054687884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.068 0.01 0.096" />
+      </geometry>
+      <material name="Left_upright_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Left_upright">
+      <origin xyz="-0.00838878097 0.034962855229 0.054687884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.068 0.01 0.096" />
+      </geometry>
+    </collision>
+    <visual name="Right_upright">
+      <origin xyz="-0.00838878097 -0.034037144771 0.054687884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.068 0.01 0.096" />
+      </geometry>
+      <material name="Right_upright_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Right_upright">
+      <origin xyz="-0.00838878097 -0.034037144771 0.054687884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.068 0.01 0.096" />
+      </geometry>
+    </collision>
+    <visual name="Pitch_motor_cover">
+      <origin xyz="0 0.057962855229 0.085" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.037" length="0.044" />
+      </geometry>
+      <material name="Pitch_motor_cover_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+    <collision name="Pitch_motor_cover">
+      <origin xyz="0 0.057962855229 0.085" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.037" length="0.044" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="pitch_link">
+    <inertial>
+      <origin xyz="0.102614914434 0.0158947006559 0.0105853507059" rpy="0 0 0" />
+      <mass value="0.9819563024737325" />
+      <inertia ixx="0.00179514710727" ixy="-0.00071214395424" ixz="7.03987624291e-05" iyy="0.00395745726973" iyz="-8.02434919446e-05" izz="0.00510756309533" />
+    </inertial>
+    <visual name="Moving_enclosure">
+      <origin xyz="0.06911121903 0.000462855229 0.029187884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.125 0.163 0.057" />
+      </geometry>
+      <material name="Moving_enclosure_color">
+        <color rgba="0.36 0.47 0.54 1" />
+      </material>
+    </visual>
+    <collision name="Moving_enclosure">
+      <origin xyz="0.06911121903 0.000462855229 0.029187884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.125 0.163 0.057" />
+      </geometry>
+    </collision>
+    <visual name="Front_guard">
+      <origin xyz="0.16411121903 -3.7144771e-05 0.029187884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.065 0.096 0.035" />
+      </geometry>
+      <material name="Front_guard_color">
+        <color rgba="0.36 0.47 0.54 1" />
+      </material>
+    </visual>
+    <collision name="Front_guard">
+      <origin xyz="0.16411121903 -3.7144771e-05 0.029187884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.065 0.096 0.035" />
+      </geometry>
+    </collision>
+    <visual name="Rear_cover">
+      <origin xyz="-0.01438878097 -3.7144771e-05 0.039687884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.042 0.06 0.04" />
+      </geometry>
+      <material name="Rear_cover_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Rear_cover">
+      <origin xyz="-0.01438878097 -3.7144771e-05 0.039687884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.042 0.06 0.04" />
+      </geometry>
+    </collision>
+    <visual name="Support_pitch_shaft">
+      <origin xyz="0 0 0" rpy="-1.57079632679 0 0" />
+      <geometry>
+        <cylinder radius="0.01" length="0.1" />
+      </geometry>
+      <material name="Support_pitch_shaft_color">
+        <color rgba="0.54 0.61 0.66 1" />
+      </material>
+    </visual>
+    <visual name="Support_pitch_bracket">
+      <origin xyz="0.00011121903 0.000462855229 0.013187884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.029 0.041 0.037" />
+      </geometry>
+      <material name="Support_pitch_bracket_color">
+        <color rgba="0.19 0.23 0.28 1" />
+      </material>
+    </visual>
+    <collision name="Support_pitch_bracket">
+      <origin xyz="0.00011121903 0.000462855229 0.013187884689" rpy="0 0 0" />
+      <geometry>
+        <box size="0.029 0.041 0.037" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="front_left_steer_joint" type="continuous">
+    <parent link="base_link" />
+    <child link="front_left_steer" />
+    <origin xyz="0.166170189485 0.166170093578 0.0961745479" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+  </joint>
+  <joint name="front_left_wheel_joint" type="continuous">
+    <parent link="front_left_steer" />
+    <child link="front_left_wheel" />
+    <origin xyz="-0.000261425045 0.0008 -0.0961745479" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+  </joint>
+  <joint name="front_right_steer_joint" type="continuous">
+    <parent link="base_link" />
+    <child link="front_right_steer" />
+    <origin xyz="0.166170189485 -0.166170077975 0.0961745479" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+  </joint>
+  <joint name="front_right_wheel_joint" type="continuous">
+    <parent link="front_right_steer" />
+    <child link="front_right_wheel" />
+    <origin xyz="-0.000261425045 0.0008 -0.0961745479" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+  </joint>
+  <joint name="rear_left_steer_joint" type="continuous">
+    <parent link="base_link" />
+    <child link="rear_left_steer" />
+    <origin xyz="-0.16616999602 0.16617010304 0.0961745479" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+  </joint>
+  <joint name="rear_left_wheel_joint" type="continuous">
+    <parent link="rear_left_steer" />
+    <child link="rear_left_wheel" />
+    <origin xyz="0.0002614251 -0.0007999999841 -0.0961745479" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+  </joint>
+  <joint name="rear_right_steer_joint" type="continuous">
+    <parent link="base_link" />
+    <child link="rear_right_steer" />
+    <origin xyz="-0.166169997675 -0.166170093579 0.0961745479" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+  </joint>
+  <joint name="rear_right_wheel_joint" type="continuous">
+    <parent link="rear_right_steer" />
+    <child link="rear_right_wheel" />
+    <origin xyz="0.000261425045 -0.0008 -0.0961745479" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+  </joint>
+  <joint name="large_yaw_joint" type="continuous">
+    <parent link="base_link" />
+    <child link="large_yaw_link" />
+    <origin xyz="0 0 0.1123745479" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+  </joint>
+  <joint name="small_yaw_joint" type="revolute">
+    <parent link="large_yaw_link" />
+    <child link="small_yaw_link" />
+    <origin xyz="0 0 0.146" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <!-- Effort and velocity are simulation placeholders. Position limits are from CAD. -->
+    <limit lower="-0.349065850399" upper="1.2217304764" effort="10" velocity="10" />
+  </joint>
+  <joint name="pitch_joint" type="revolute">
+    <parent link="small_yaw_link" />
+    <child link="pitch_link" />
+    <origin xyz="0 0 0.085" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <!-- Effort and velocity are simulation placeholders. Position limits are from CAD. -->
+    <limit lower="-0.522574974028" upper="0.262823189371" effort="10" velocity="10" />
+  </joint>
+  <joint name="base_footprint_joint" type="fixed">
+    <parent link="base_footprint" />
+    <child link="base_link" />
+    <origin xyz="0 0 0.055" rpy="0 0 0" />
+  </joint>
+</robot>

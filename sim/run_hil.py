@@ -141,7 +141,7 @@ def _load_firmware_label() -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="MuJoCo + Real Zephyr Dual-Board Firmware HIL Simulation")
-    parser.add_argument("--model", default=str(PROJECT_ROOT / "models" / "sentry.xml"))
+    parser.add_argument("--model", default=str(PROJECT_ROOT / "models" / "sentry_lite.xml"))
     parser.add_argument("--start-mode", choices=["safe", "manual", "nav", "cruise", "cruise_spin"], default="cruise_spin")
     parser.add_argument("--with-mpc", action="store_true", help="Launch TinyMPC client on /tmp/rm_sentry_mpc")
     parser.add_argument("--traj", choices=["fixed", "sine", "rect", "orbit"], default="rect")

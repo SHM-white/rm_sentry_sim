@@ -40,6 +40,18 @@ DEFAULT_ACTUATOR_SPECS = [
     ("pitch", 1.0, -10.0, 10.0),
 ]
 
+DEFAULT_JOINT_NAME_MAP = {
+    "front_left_steer_joint": "fl_steer_joint",
+    "front_right_steer_joint": "fr_steer_joint",
+    "rear_left_steer_joint": "rl_steer_joint",
+    "rear_right_steer_joint": "rr_steer_joint",
+    "front_left_wheel_joint": "fl_drive_joint",
+    "front_right_wheel_joint": "fr_drive_joint",
+    "rear_left_wheel_joint": "rl_drive_joint",
+    "rear_right_wheel_joint": "rr_drive_joint",
+    "large_yaw_joint": "big_yaw_joint",
+}
+
 
 def _patch_urdf_for_mujoco(urdf_text: str, meshdir: str) -> ET.Element:
     root = ET.fromstring(urdf_text)
@@ -95,6 +107,8 @@ def _postprocess_mjcf(
     chassis_body_name: str | None,
     big_yaw_body_name: str | None,
     pitch_body_name: str | None,
+    sim_names: bool = False,
+    base_z: float = 0.12,
 ) -> ET.ElementTree:
     tree = ET.parse(mjcf_path)
     root = tree.getroot()
@@ -191,13 +205,14 @@ def _postprocess_mjcf(
         if body.find("freejoint") is None and body.find("joint") is None:
             body.insert(0, ET.Element("freejoint", {"name": f"{body_name}_free"}))
             if body.get("pos") is None:
-                body.set("pos", "0 0 0.12")
+                body.set("pos", f"0 0 {base_z}")
 
     for body in worldbody.iter("body"):
         bname = body.get("name", "")
         for geom in body.findall("geom"):
             gname = geom.get("name", "")
-            is_wheel = bool(wheel_rx.search(bname) or wheel_rx.search(gname))
+            is_visual = geom.get("group") == "1"
+            is_wheel = (not is_visual) and bool(wheel_rx.search(bname) or wheel_rx.search(gname))
             if is_wheel:
                 geom.set("contype", "1")
                 geom.set("conaffinity", "1")
@@ -211,6 +226,9 @@ def _postprocess_mjcf(
     all_joints: list[ET.Element] = []
     for joint in worldbody.iter("joint"):
         jname = joint.get("name", "")
+        if sim_names and jname in DEFAULT_JOINT_NAME_MAP:
+            jname = DEFAULT_JOINT_NAME_MAP[jname]
+            joint.set("name", jname)
         all_joints.append(joint)
         if joint.get("type") == "free":
             continue
@@ -233,7 +251,7 @@ def _postprocess_mjcf(
     big_yaw_body = (
         _find_body(worldbody, [f"^{re.escape(big_yaw_body_name)}$"])
         if big_yaw_body_name
-        else _find_body(worldbody, [r"big_yaw", r"yaw_big", r"carrier"])
+        else _find_body(worldbody, [r"big_yaw", r"large_yaw", r"yaw_big", r"carrier"])
     )
     pitch_body = (
         _find_body(worldbody, [f"^{re.escape(pitch_body_name)}$"])
@@ -261,11 +279,12 @@ def _postprocess_mjcf(
             if key in jname.lower():
                 gear, lo, hi = g, cmin, cmax
                 break
+        act_name = f"{jname[:-6] if (sim_names and jname.endswith('_joint')) else jname}_motor"
         ET.SubElement(
             actuator,
             "motor",
             {
-                "name": f"{jname}_motor",
+                "name": act_name,
                 "joint": jname,
                 "gear": f"{gear}",
                 "ctrllimited": "true",
@@ -316,6 +335,8 @@ def convert_urdf_to_mjcf(
     chassis_body: str | None = None,
     big_yaw_body: str | None = None,
     pitch_body: str | None = None,
+    sim_names: bool = False,
+    base_z: float = 0.12,
 ) -> Path:
     urdf_text = urdf_path.read_text(encoding="utf-8")
     resolved_meshdir = meshdir if meshdir is not None else str(urdf_path.parent)
@@ -333,6 +354,8 @@ def convert_urdf_to_mjcf(
             chassis_body_name=chassis_body,
             big_yaw_body_name=big_yaw_body,
             pitch_body_name=pitch_body,
+            sim_names=sim_names,
+            base_z=base_z,
         )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -354,6 +377,12 @@ def main() -> int:
     parser.add_argument("--chassis-body", default=None, help="Override chassis body name.")
     parser.add_argument("--big-yaw-body", default=None, help="Override big-yaw body name.")
     parser.add_argument("--pitch-body", default=None, help="Override pitch body name.")
+    parser.add_argument(
+        "--sim-names",
+        action="store_true",
+        help="Map SolidWorks joint/actuator names to simulator-expected names (fl_steer_joint, fl_steer_motor, etc.).",
+    )
+    parser.add_argument("--base-z", type=float, default=0.12, help="Initial Z height for auto-added freejoint base.")
     args = parser.parse_args()
 
     out = convert_urdf_to_mjcf(
@@ -364,6 +393,8 @@ def main() -> int:
         chassis_body=args.chassis_body,
         big_yaw_body=args.big_yaw_body,
         pitch_body=args.pitch_body,
+        sim_names=args.sim_names,
+        base_z=args.base_z,
     )
     print(f"[urdf_to_mjcf] Successfully converted and validated: {out}")
     return 0

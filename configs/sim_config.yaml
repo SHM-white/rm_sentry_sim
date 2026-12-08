@@ -1,5 +1,5 @@
 # MuJoCo RoboMaster Dual-Yaw Sentry Simulation Configuration
-model_path: "models/sentry.xml"
+model_path: "models/sentry_lite.xml"
 autoaim_config_path: "/home/shm-white/RM2026-AutoAim/configs/sentry.yaml"
 
 rates:

@@ -126,7 +126,7 @@ def run_simulation(args: argparse.Namespace) -> int:
     cfg_path = Path(args.config) if args.config else (PROJECT_ROOT / "configs" / "sim_config.yaml")
     cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
 
-    model_path = Path(args.model) if args.model else (PROJECT_ROOT / cfg.get("model_path", "models/sentry.xml"))
+    model_path = Path(args.model) if args.model else (PROJECT_ROOT / cfg.get("model_path", "models/sentry_lite.xml"))
     model = mujoco.MjModel.from_xml_path(str(model_path))
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
