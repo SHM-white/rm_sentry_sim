@@ -1,0 +1,83 @@
+# Big Yaw velocity feedback quantization, 0.03 rad/s per count; test limit cycles.
+# Optional realism effects are zero except the named mechanism(s).
+# Legacy bridge noise remains at the same default --noise-scale=1 in every run.
+# cogging_cycles_per_rev=12 is inert because cogging_frac=0.
+# carrier_imu/chassis_imu inherit the zeroed body_imu settings.
+enabled: true
+seed: 123
+scale: 1.0
+head_yaw_drift_rad_s: 0
+big_yaw:
+  cmd_delay_ms: 0
+  cmd_jitter_ms: 0
+  fb_delay_ms: 0
+  fb_pos_lsb_rad: 0
+  fb_vel_lsb_rad_s: 0.03  # rad/s per feedback count
+  fb_pos_noise_rad: 0
+  fb_vel_noise_rad_s: 0
+  torque_tau_ms: 0
+  torque_ripple_frac: 0
+  torque_quant_nm: 0
+  coulomb_nm: 0
+  stiction_nm: 0
+  viscous_nm_per_rad_s: 0
+  backlash_rad: 0
+  encoder_zero_err_rad: 0
+  encoder_zero_drift_rad_s: 0
+  encoder_zero_drift_ramp_rad_s2: 0
+  encoder_zero_drift_ramp_delay_s: 0
+  drop_prob: 0
+small_yaw:
+  cmd_delay_ms: 0
+  cmd_jitter_ms: 0
+  current_lsb_a: 0
+  current_deadband_a: 0
+  torque_tau_ms: 0
+  cogging_frac: 0
+  cogging_cycles_per_rev: 12
+  coulomb_nm: 0
+  stiction_nm: 0
+  viscous_nm_per_rad_s: 0
+  backlash_rad: 0
+  encoder_noise_rad: 0
+  encoder_zero_drift_rad_s: 0
+  encoder_zero_drift_ramp_rad_s2: 0
+  encoder_zero_drift_ramp_delay_s: 0
+  drop_prob: 0
+head_imu:
+  gyro_bias_rw_rad_s_sqrt_s: 0
+  gyro_bias_instability_rad_s: 0
+  gyro_scale_err: 0
+  gyro_misalign_mrad: 0
+  accel_bias_rw_m_s2_sqrt_s: 0
+  sample_jitter_ms: 0
+  drop_prob: 0
+  gyro_lsb_rad_s: 0
+  yaw_estimate_drift_rad_s: 0
+  yaw_estimate_drift_accel_rad_s2: 0
+  yaw_estimate_drift_wander_rad_s: 0
+  gyro_z_bias_rad_s: 0
+  gyro_z_bias_ramp_rad_s2: 0
+  gyro_z_bias_ramp_delay_s: 0
+body_imu:
+  gyro_bias_rw_rad_s_sqrt_s: 0
+  gyro_bias_instability_rad_s: 0
+  gyro_scale_err: 0
+  gyro_misalign_mrad: 0
+  accel_bias_rw_m_s2_sqrt_s: 0
+  sample_jitter_ms: 0
+  drop_prob: 0
+  gyro_lsb_rad_s: 0
+  gyro_z_bias_rad_s: 0
+  gyro_z_bias_ramp_rad_s2: 0
+  gyro_z_bias_ramp_delay_s: 0
+rc:
+  neutral_offset_counts: 0
+  jitter_counts: 0
+  drop_prob: 0
+chassis:
+  floor_tilt_deg: 0
+  wheel_friction_scale: 0
+  rolling_resistance_nm: 0
+  steer_coulomb_nm: 0
+  steer_backlash_rad: 0

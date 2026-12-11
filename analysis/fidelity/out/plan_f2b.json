@@ -1,0 +1,9 @@
+[
+ {
+  "name": "f2_carrier_stick_late_90",
+  "config": "configs/fidelity/f1_carrier_0.02.yaml",
+  "duration": 90,
+  "mode": "manual",
+  "script": "analysis/fidelity/out/right_stick_late.json"
+ }
+]

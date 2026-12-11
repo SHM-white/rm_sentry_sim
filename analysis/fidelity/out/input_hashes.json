@@ -1,0 +1,21 @@
+{
+  "sim/run_hil.py": "f1e817b91bbaf08090d122affae1eabe7669967fd32155d7db80737de6625ceb",
+  "sim/run_sim.py": "5ccdba0723c487ff163cdcaa0506bf6bbd96c749d6fede35595486301f88a1e6",
+  "sim/realism.py": "dc3e057c03a5bc847a6d57fb0735a6cb90f526977a080d5820e778828c001f56",
+  "sim/hw_bridge.py": "e464a60d17010a12ee5eba93d48af0a372f5e4f206cb4f19fb0bc95e22090850",
+  "sim/live_plot.py": "d5026ce6c98bccd0419b094594259a3c054363e2544e4fb640e44c9ab4fe2306",
+  "sim/telemetry.py": "e469b76f1e98502a050e152cefed72253e1f4ecc2d1e0a94cff33720905ebf38",
+  "sim/scenario.py": "469503ded9f769b28b574c621971eb8c63b003ee3308cbf1165ec5e3f271f85c",
+  "sim/mpc_client.py": "deedd3def5530edb4065e5d94f1c8393f032391ab1a8f2218d733167ad51863c",
+  "sim/control_panel.py": "0efaa3a1e6b5bbd0c50d721acea4828dcdb21868a3db977ca96c01f3f1612610",
+  "sim/launcher.py": "21202ceda0dea716e35c601ac287022ed3f9d002f6dd470f1c5d9e2e6262296b",
+  "sim/replay_client.py": "d0edab0b54aa056a8f0526a088191d5a750ad5e63460ae0f3cf84f7018ddd703",
+  "sim/visualizer.py": "0f47edc34235f5ed0f1cef24e4fa1118cea953d1865c1b3610c2d6de219b59c4",
+  "sim/virtual_serial.py": "170c1f6368ec6a2a0a14017081c7458cf05c0759798a25633a9fb61e95b2cb59",
+  "models/sentry.xml": "378c1ebb1b4115a2d877bbbe1f71a89920f323d18fff49cb9b8ccf8f6e6c8596",
+  "models/sentry_cad.xml": "a09826428cec14f322d1d3076d3e98adad41a005c862f37a56c35ba07cdfc7a1",
+  "models/sentry_lite.xml": "081c1da9460fc20a1ee4cf537f15aec85953e2e6c93692d83a4b3068615fcdd4",
+  "build_fw/sentry_gimbal/zephyr/zephyr.exe": "4a791a203618a8edbeb5ded101294b53e9bcdcd7ed741770b6ab992a00c98bd6",
+  "build_fw/sentry_chassis/zephyr/zephyr.exe": "13fbcd3f5d130e2057e963d13ba498d7aa77d077af01fb3a4b71c70259cb073a",
+  "build_fw/firmware_meta.json": "b28ac903fb4c3987c015a36f45cec5c5d7b19e59a07dff2f248ce7c89fb3ffd4"
+}

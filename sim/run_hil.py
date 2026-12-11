@@ -73,7 +73,7 @@ from visualizer import SentryVisualizer  # noqa: E402
 # 复现分支开关：每个“复现分支”只改这一行（off / bug1 / bug2 / replay）。
 # 用 git 切分支后直接 ./start.sh 即可，启动时会自动套用对应场景，不需要记参数。
 # off：正常仿真（默认）。
-# bug1：手动档 + 大 Yaw 执行/编码器方向翻反（正反馈失控现象）。
+# bug1：手动档 + carrier BMI088 gyro z 缓慢零偏（小 Yaw 左漂、大 Yaw 附加速度随偏角增大）。
 # bug2：手动档 + 大 Yaw 150 ms 转矩滞后（摆头后 2 Hz 尾部振荡），用面板/摇杆自己操作。
 # replay：自动回放 data/real_runs 的实车指令 + replay_damped 配置（只看，不用操作）。
 # ============================================================================
@@ -89,10 +89,11 @@ def _apply_branch_preset(args: argparse.Namespace) -> None:
         return
     args.with_mpc = False  # 复现分支统一不开内置自瞄，避免和场景/回放冲突
     if preset == "bug1":
+        # 实车现象1：carrier BMI088 planar-yaw 零偏升温漂移，经静止锁存 reference_rate 漏进
+        # 手动世界角目标 -> 小 Yaw 左漂 + allocator 中心项把 delta 变成大 Yaw 附加world rate。
         args.start_mode = "manual"
-        import hw_bridge
-
-        hw_bridge.BIG_YAW_DIR = 1.0
+        if not args.realism:
+            args.realism = PROJECT_ROOT / "configs" / "fidelity" / "bug1_carrier_bias.yaml"
     elif preset == "bug2":
         args.start_mode = "manual"
         if not args.realism:

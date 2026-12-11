@@ -1,0 +1,33 @@
+[
+ {
+  "name": "f2_carrier_manual_90",
+  "config": "configs/fidelity/f1_carrier_0.02.yaml",
+  "duration": 90,
+  "mode": "manual"
+ },
+ {
+  "name": "f2_carrier_stick_36",
+  "config": "configs/fidelity/f1_carrier_0.02.yaml",
+  "duration": 36,
+  "mode": "manual",
+  "script": "analysis/fidelity/out/right_stick_sine.json"
+ },
+ {
+  "name": "f3_carrier_nav_90",
+  "config": "configs/fidelity/f1_carrier_0.02.yaml",
+  "duration": 90,
+  "mode": "nav"
+ },
+ {
+  "name": "f3_carrier_cruise_90",
+  "config": "configs/fidelity/f1_carrier_0.02.yaml",
+  "duration": 90,
+  "mode": "cruise"
+ },
+ {
+  "name": "f3_cruise_baseline_60",
+  "config": "configs/fidelity/f1_encoder_0.002.yaml",
+  "duration": 60,
+  "mode": "cruise"
+ }
+]
