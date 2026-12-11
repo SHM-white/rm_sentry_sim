@@ -69,6 +69,46 @@ from scenario import Scenario  # noqa: E402
 from virtual_serial import VirtualSerialBridge  # noqa: E402
 from visualizer import SentryVisualizer  # noqa: E402
 
+# ============================================================================
+# 复现分支开关：每个“复现分支”只改这一行（off / bug1 / bug2 / replay）。
+# 用 git 切分支后直接 ./start.sh 即可，启动时会自动套用对应场景，不需要记参数。
+# off：正常仿真（默认）。
+# bug1：手动档 + 大 Yaw 执行/编码器方向翻反（正反馈失控现象）。
+# bug2：手动档 + 大 Yaw 150 ms 转矩滞后（摆头后 2 Hz 尾部振荡），用面板/摇杆自己操作。
+# replay：自动回放 data/real_runs 的实车指令 + replay_damped 配置（只看，不用操作）。
+# ============================================================================
+BRANCH_PRESET = "off"
+BRANCH_REPLAY_CSV = PROJECT_ROOT / "data" / "real_runs" / "spinning_target_1796977276076.csv"
+BRANCH_BUG2_REALISM = PROJECT_ROOT / "analysis" / "repro" / "configs" / "big_lag_only.yaml"
+BRANCH_REPLAY_REALISM = PROJECT_ROOT / "analysis" / "repro" / "configs" / "replay_damped.yaml"
+
+
+def _apply_branch_preset(args: argparse.Namespace) -> None:
+    preset = BRANCH_PRESET
+    if preset == "off":
+        return
+    args.with_mpc = False  # 复现分支统一不开内置自瞄，避免和场景/回放冲突
+    if preset == "bug1":
+        args.start_mode = "manual"
+        import hw_bridge
+
+        hw_bridge.BIG_YAW_DIR = 1.0
+    elif preset == "bug2":
+        args.start_mode = "manual"
+        if not args.realism:
+            args.realism = BRANCH_BUG2_REALISM
+    elif preset == "replay":
+        args.start_mode = "nav"
+        if not args.replay_csv:
+            args.replay_csv = str(BRANCH_REPLAY_CSV)
+            args.replay_source = "mpc"
+            args.delay_ms = 0.0
+            if not args.realism:
+                args.realism = BRANCH_REPLAY_REALISM
+    else:
+        raise SystemExit(f"unknown BRANCH_PRESET: {preset}")
+    print(f"[HIL] branch preset={preset} start_mode={args.start_mode} realism={args.realism}", flush=True)
+
 
 def _set_raw_nonblock(fd: int) -> None:
     tty.setraw(fd, termios.TCSANOW)
@@ -172,6 +212,7 @@ def main() -> int:
     parser.add_argument("--duration", type=float, default=0.0)
     parser.add_argument("--fw-logs", action="store_true", help="Print stdout from both Zephyr executables")
     args = parser.parse_args()
+    _apply_branch_preset(args)
     if args.replay_csv and args.with_mpc:
         parser.error("--replay-csv and --with-mpc are mutually exclusive")
     if args.scenario != "none" and args.start_mode != "manual":

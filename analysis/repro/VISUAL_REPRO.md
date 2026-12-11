@@ -1,5 +1,7 @@
 # 可视化复现入口（MuJoCo 3D 窗口）
 
+> 想用 **start.sh + 切 git 分支** 直接复现、并自己操作的话，见 [BRANCHES.md](BRANCHES.md)。
+
 前提：仓库已按 README 编译好 `build_fw/`（两个 Zephyr `zephyr.exe`）和 `.venv`；在有显示的环境
 （本机桌面 / WSLg）直接运行会在 MuJoCo 3D 窗口里看到机器人。所有命令都在仓库根目录执行。
 
