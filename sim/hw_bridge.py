@@ -108,6 +108,11 @@ def _perturb_quat(q: np.ndarray, rot_vec: np.ndarray) -> np.ndarray:
     return out / n if n > 1e-9 else q
 
 
+def _quat_yaw(q) -> float:
+    w, x, y, z = q / np.linalg.norm(q)
+    return math.atan2(2 * (w*z + x*y), 1 - 2 * (y*y + z*z))
+
+
 class CanImuHwBridge:
     """Bridges MuJoCo physics state <-> Zephyr sim_can & sim_imu UDP endpoints."""
 
@@ -210,6 +215,11 @@ class CanImuHwBridge:
 
         self.can_rx_count = 0
         self.can_tx_count = 0
+        # Until the first successful send, initialize observations to physical
+        # sensor coordinates. Thereafter hold the last transmitted wire value.
+        self.head_yaw_est_rad = _quat_yaw(data.sensordata[self.s_head_quat[0]:self.s_head_quat[1]])
+        self.small_yaw_enc_rel_rad = SMALL_YAW_CENTER_RAD + SMALL_YAW_DIR * float(data.qpos[self.sy_qpos])
+        self.big_yaw_enc_rad = BIG_YAW_FWD_ZERO_RAD + BIG_YAW_DIR * float(data.qpos[self.by_qpos])
         self._init_realism()
 
     def _init_realism(self) -> None:
@@ -221,6 +231,7 @@ class CanImuHwBridge:
         self._realism_time = 0.0
         self._realism_imu_time = 0.0
         self._head_yaw_drift_angle = 0.0
+        self._head_yaw_drift_wander = 0.0
         self._can_cmd_q = []  # heap: due 1 kHz tick, receive order, decoded packet
         self._sy_cmd_q = deque()  # replace legacy fixed delay with scheduled CAN packets
         self._by_cmd_q = deque()
@@ -253,7 +264,8 @@ class CanImuHwBridge:
 
         # All new sensor randomness shares the independently seeded generator.
         self._imu_states = {}
-        for name, cfg in (("head", c.head_imu), ("carrier", c.body_imu), ("chassis", c.body_imu)):
+        for name, cfg in (("head", c.head_imu), ("carrier", c.carrier_imu or c.body_imu),
+                          ("chassis", c.chassis_imu or c.body_imu)):
             rot = self.realism_rng.normal(0, cfg.gyro_misalign_mrad * s / 1000, size=3)
             angle = float(np.linalg.norm(rot))
             skew = np.array([[0, -rot[2], rot[1]], [rot[2], 0, -rot[0]], [-rot[1], rot[0], 0]])
@@ -305,6 +317,14 @@ class CanImuHwBridge:
             return value
         step = lsb / max(self.realism.scale, 1e-6)
         return np.round(value / step) * step
+
+    def _encoder_zero_drift(self, cfg) -> float:
+        # Signed rate integrated to angle; delay gates only the acceleration.
+        # Rates/accelerations multiply by scale; delays deliberately do not.
+        t = self._realism_time
+        warm_t = max(0.0, t - cfg.encoder_zero_drift_ramp_delay_s)
+        return self.realism.scale * (cfg.encoder_zero_drift_rad_s * t
+                                    + 0.5 * cfg.encoder_zero_drift_ramp_rad_s2 * warm_t**2)
 
     def _poll_realism_can_commands(self) -> None:
         c = self.realism
@@ -475,6 +495,11 @@ class CanImuHwBridge:
             0, cfg.gyro_bias_instability_rad_s * c.scale * math.sqrt(1 - decay**2), size=3))
         gyro = state["rotation"] @ (gyro * state["gain"])
         gyro += state["gyro_rw"].step(dt) + state["instability"]
+        if cfg.gyro_z_bias_rad_s or cfg.gyro_z_bias_ramp_rad_s2:
+            # Inject raw sensor-local z bias after mounting errors, before wire
+            # quantization. Constant bias can be removed by firmware boot calibration.
+            warm_t = max(0.0, self._realism_imu_time - cfg.gyro_z_bias_ramp_delay_s)
+            gyro[2] += c.scale * (cfg.gyro_z_bias_rad_s + cfg.gyro_z_bias_ramp_rad_s2 * warm_t)
         accel = state["rotation"] @ accel + state["accel_rw"].step(dt)
         # Bias states advance every publish tick, even if acquisition is missed.
         valid = not self._realism_drop(cfg.sample_jitter_ms / 2.0)
@@ -489,13 +514,28 @@ class CanImuHwBridge:
         self._realism_imu_time += 0.002
         gyro, accel, valid = self._realism_imu_sample("head", gyro, accel)
         quat = _perturb_quat(quat, self._imu_states["head"]["rot_vec"])
-        drift = c.head_yaw_drift_rad_s * c.scale
-        if drift != 0.0:
+        cfg = c.head_imu
+        if (cfg.yaw_estimate_drift_rad_s or cfg.yaw_estimate_drift_accel_rad_s2
+                or cfg.yaw_estimate_drift_wander_rad_s):
+            if cfg.yaw_estimate_drift_wander_rad_s:
+                decay = math.exp(-0.002 / 60.0)
+                self._head_yaw_drift_wander = (
+                    decay * self._head_yaw_drift_wander + self.realism_rng.normal(
+                        0, abs(cfg.yaw_estimate_drift_wander_rad_s) * c.scale * math.sqrt(1 - decay**2)))
+            drift = c.scale * (cfg.yaw_estimate_drift_rad_s
+                               + cfg.yaw_estimate_drift_accel_rad_s2 * self._realism_imu_time)
+            drift += self._head_yaw_drift_wander
+        else:
+            # Compatibility alias: no extra random draw with all new fields zero.
+            drift = c.head_yaw_drift_rad_s * c.scale
+        if drift != 0.0 or self._head_yaw_drift_angle != 0.0:
             # AHRS heading drift must agree with angular velocity. Rotate the
             # attitude about world vertical, adding that same rate in local axes.
             # Existing gyro-only bias/RW is intentionally a separate uncertainty.
             self._head_yaw_drift_angle += drift * 0.002
             w, x, y, z = quat
+            # World-yaw rotation leaves world-z expressed in head axes unchanged,
+            # so this is also its projection after the quaternion rotation below.
             gyro += drift * np.array([2*(x*z-w*y), 2*(y*z+w*x), 1-2*(x*x+y*y)])
             cs = math.cos(self._head_yaw_drift_angle / 2)
             sn = math.sin(self._head_yaw_drift_angle / 2)
@@ -521,7 +561,7 @@ class CanImuHwBridge:
         dim = int(self.model.sensor_dim[sid])
         return adr, adr + dim
 
-    def _send_can(self, dst_port: int, board_id: int, bus_id: int, can_id: int, payload: bytes) -> None:
+    def _send_can(self, dst_port: int, board_id: int, bus_id: int, can_id: int, payload: bytes) -> bool:
         if self.realism is not None:
             cfg = None
             if (board_id, bus_id, can_id) == (0, 1, 0x20B):
@@ -529,14 +569,15 @@ class CanImuHwBridge:
             elif (board_id, bus_id, can_id) == (1, 3, 0x011):
                 cfg = self.realism.big_yaw
             if cfg is not None and self._realism_drop(cfg.drop_prob):
-                return
+                return False
         self.tx_seq += 1
         pkt = struct.pack("<BBBBI8sI", board_id, bus_id, len(payload), 0, can_id, payload.ljust(8, b"\x00"), self.tx_seq)
         try:
             self.sock.sendto(pkt, ("127.0.0.1", dst_port))
             self.can_tx_count += 1
+            return True
         except OSError:
-            pass
+            return False
 
     def poll_can_commands(self) -> None:
         if self.realism is not None:
@@ -700,9 +741,12 @@ class CanImuHwBridge:
             q_sy += float(rng.normal(0.0, 0.0005 * noise_scale))
             qd_sy += float(rng.normal(0.0, 0.05 * noise_scale))
         sy_enc = SMALL_YAW_CENTER_RAD + SMALL_YAW_DIR * q_sy
+        if self.realism is not None:
+            sy_enc += self._encoder_zero_drift(self.realism.small_yaw)
         sy_ticks = int(round(SMALL_YAW_ZERO_TICKS + sy_enc * 8192.0 / TWO_PI)) % 8192
         sy_rpm = int(round(SMALL_YAW_DIR * qd_sy * 60.0 / TWO_PI))
-        self._send_can(15011, 0, 1, 0x20B, _encode_dji_fb(sy_ticks, sy_rpm, int(self.small_yaw_cmd_a * 16384.0 / 3.0)))
+        if self._send_can(15011, 0, 1, 0x20B, _encode_dji_fb(sy_ticks, sy_rpm, int(self.small_yaw_cmd_a * 16384.0 / 3.0))):
+            self.small_yaw_enc_rel_rad = ((sy_ticks - SMALL_YAW_ZERO_TICKS + 4096) % 8192 - 4096) * TWO_PI / 8192
         self._send_can(15011, 0, 1, 0x201, _encode_dji_fb(0, 0, 0))
         self._send_can(15011, 0, 1, 0x202, _encode_dji_fb(0, 0, 0))
         self._send_can(15011, 0, 1, 0x204, _encode_dji_fb(0, 0, 0))
@@ -767,7 +811,9 @@ class CanImuHwBridge:
                 ((qy & 0x03) << 6) | ((qz >> 8) & 0x3F),
                 qz & 0xFF,
             ))
-            self._send_can(15013, 0, 3, 0x11, q_pkt)
+            if self._send_can(15013, 0, 3, 0x11, q_pkt):
+                wire_q = np.array([_uint_to_float(v, -1.0, 1.0, 14) for v in (qw, qx, qy, qz)])
+                self.head_yaw_est_rad = _quat_yaw(wire_q)
 
         # Chassis CAN1: Steer GM6020 (FL=0x205, FR=0x208, RL=0x206, RR=0x207)
         steer_fb_ids = (0x205, 0x208, 0x206, 0x207)
@@ -794,9 +840,12 @@ class CanImuHwBridge:
         by_enc = BIG_YAW_FWD_ZERO_RAD + BIG_YAW_DIR * q_by
         if self.realism is not None:
             by_enc, by_vel = self._by_fb
-            self._send_can(15023, 1, 3, 0x011, _encode_dm_fb(6, self.big_yaw_enabled, by_enc, by_vel, self.big_yaw_last_trq))
+            by_enc += self._encoder_zero_drift(self.realism.big_yaw)
         else:
-            self._send_can(15023, 1, 3, 0x011, _encode_dm_fb(6, self.big_yaw_enabled, by_enc, BIG_YAW_DIR * qd_by, self.big_yaw_last_trq))
+            by_vel = BIG_YAW_DIR * qd_by
+        by_pkt = _encode_dm_fb(6, self.big_yaw_enabled, by_enc, by_vel, self.big_yaw_last_trq)
+        if self._send_can(15023, 1, 3, 0x011, by_pkt):
+            self.big_yaw_enc_rad = _uint_to_float((by_pkt[1] << 8) | by_pkt[2], -12.5, 12.5, 16)
 
         # UDP BMI088 IMUs (carrier=15030, chassis=15031)
         cg = self.data.sensordata[self.s_car_gyro[0] : self.s_car_gyro[1]].copy()
@@ -811,8 +860,8 @@ class CanImuHwBridge:
         if self.realism is not None:
             cg, ca, carrier_send = self._realism_imu_sample("carrier", cg, ca)
             bg, ba, chassis_send = self._realism_imu_sample("chassis", bg, ba)
-            cg = self._realism_quantize(cg, self.realism.body_imu.gyro_lsb_rad_s)
-            bg = self._realism_quantize(bg, self.realism.body_imu.gyro_lsb_rad_s)
+            cg = self._realism_quantize(cg, self._imu_states["carrier"]["config"].gyro_lsb_rad_s)
+            bg = self._realism_quantize(bg, self._imu_states["chassis"]["config"].gyro_lsb_rad_s)
             for send, acc, gyro, port in ((carrier_send, ca, cg, 15030), (chassis_send, ba, bg, 15031)):
                 if send:
                     try:

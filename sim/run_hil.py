@@ -65,7 +65,7 @@ from control_panel import (  # noqa: E402
 )
 from hw_bridge import CanImuHwBridge, Dr16Emulator  # noqa: E402
 from telemetry import TelemetryPublisher  # noqa: E402
-from scenario import Scenario  # noqa: E402
+from scenario import Scenario, TimelineScenario  # noqa: E402
 from virtual_serial import VirtualSerialBridge  # noqa: E402
 from visualizer import SentryVisualizer  # noqa: E402
 
@@ -193,7 +193,9 @@ def main() -> int:
     parser.add_argument("--replay-loop", action="store_true")
     parser.add_argument("--replay-log", type=Path, help="Actual send CSV plus .clock.json telemetry clock anchor")
     parser.add_argument("--log-csv")
-    parser.add_argument("--scenario", choices=("none", "manual_hold", "manual_sway", "manual_step"), default="none")
+    scenario_options = parser.add_mutually_exclusive_group()
+    scenario_options.add_argument("--scenario", choices=("none", "manual_hold", "manual_sway", "manual_step"), default="none")
+    scenario_options.add_argument("--script", type=Path, help="JSON RC timeline in MuJoCo simulation seconds; requires manual start")
     parser.add_argument("--scenario-amp", type=float, default=0.15)
     parser.add_argument("--scenario-hz", type=float, default=0.5)
     parser.add_argument("--scenario-start", type=float, default=6.0)
@@ -217,6 +219,13 @@ def main() -> int:
         parser.error("--replay-csv and --with-mpc are mutually exclusive")
     if args.scenario != "none" and args.start_mode != "manual":
         parser.error("--scenario requires --start-mode manual")
+    if args.script and args.start_mode != "manual":
+        parser.error("--script requires --start-mode manual")
+    try:
+        scenario = (TimelineScenario(args.script) if args.script else
+                    Scenario(args.scenario, args.scenario_amp, args.scenario_hz, args.scenario_start, args.scenario_dur))
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     if args.replay_csv:
         if not Path(args.replay_csv).is_file():
             parser.error(f"Replay CSV not found: {args.replay_csv}")
@@ -257,7 +266,6 @@ def main() -> int:
 
     hw = CanImuHwBridge(model, data, noise_enabled=not args.no_noise, noise_scale=args.noise_scale, **bridge_options)
     dr16 = Dr16Emulator(target_mode=args.start_mode, realism=bridge_options.get("realism"))
-    scenario = Scenario(args.scenario, args.scenario_amp, args.scenario_hz, args.scenario_start, args.scenario_dur)
     vis = SentryVisualizer(model, small_yaw_min_rel=-0.2733, small_yaw_max_rel=0.9309)
     telemetry = TelemetryPublisher(udp_host="127.0.0.1", udp_port=9870, udp_enabled=True,
                                    csv_path=Path(args.log_csv) if args.log_csv else None)
@@ -617,6 +625,11 @@ def main() -> int:
                         "rc_yaw_norm": float(dr16.gimbal_yaw_norm),
                         "small_yaw_vel": float(data.qvel[hw.sy_qvel]),
                         "sim_wall_ms": int((time.monotonic() - telemetry_wall_t0) * 1000),
+                        "head_yaw_est": hw.head_yaw_est_rad,
+                        "small_yaw_enc_rel": hw.small_yaw_enc_rel_rad,
+                        "big_yaw_enc": hw.big_yaw_enc_rad,
+                        "rc_spin": dr16.manual_spin,
+                        "rc_fire": dr16.fire,
                     }
                 )
 

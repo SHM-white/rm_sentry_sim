@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 import math
 from pathlib import Path
 
@@ -27,6 +27,9 @@ class BigYawRealism:
     viscous_nm_per_rad_s: float = 0.05   # N m/(rad/s)
     backlash_rad: float = 0.002          # rad, half play
     encoder_zero_err_rad: float = 0.002  # rad, turn-on offset RMS
+    encoder_zero_drift_rad_s: float = 0.0
+    encoder_zero_drift_ramp_rad_s2: float = 0.0
+    encoder_zero_drift_ramp_delay_s: float = 0.0
     drop_prob: float = 0.001             # probability per frame
 
 
@@ -44,6 +47,9 @@ class SmallYawRealism:
     viscous_nm_per_rad_s: float = 0.01   # N m/(rad/s)
     backlash_rad: float = 0.001          # rad, half play
     encoder_noise_rad: float = 5e-4      # rad, RMS
+    encoder_zero_drift_rad_s: float = 0.0
+    encoder_zero_drift_ramp_rad_s2: float = 0.0
+    encoder_zero_drift_ramp_delay_s: float = 0.0
     drop_prob: float = 0.001             # probability per frame
 
 
@@ -57,6 +63,12 @@ class ImuRealism:
     sample_jitter_ms: float = 0.5                # ms, missed sample probability = jitter/period
     drop_prob: float = 0.002                     # probability per complete sample
     gyro_lsb_rad_s: float = 0.00107              # rad/s/count, BMI088 +/-2000 dps
+    yaw_estimate_drift_rad_s: float = 0.0        # signed, head world-yaw rate
+    yaw_estimate_drift_accel_rad_s2: float = 0.0 # signed, head rate ramp
+    yaw_estimate_drift_wander_rad_s: float = 0.0 # signed amplitude; OU sigma=abs(value), tau=60 s
+    gyro_z_bias_rad_s: float = 0.0
+    gyro_z_bias_ramp_rad_s2: float = 0.0
+    gyro_z_bias_ramp_delay_s: float = 0.0
 
 
 @dataclass
@@ -85,6 +97,10 @@ class RealismConfig:
     small_yaw: SmallYawRealism = field(default_factory=SmallYawRealism)
     head_imu: ImuRealism = field(default_factory=ImuRealism)
     body_imu: ImuRealism = field(default_factory=ImuRealism)
+    # Optional per-BMI088 overrides inherit body_imu in YAML, or use it unchanged
+    # when absent. This keeps existing body_imu configurations/API behavior intact.
+    carrier_imu: ImuRealism | None = None
+    chassis_imu: ImuRealism | None = None
     rc: RcRealism = field(default_factory=RcRealism)
     chassis: ChassisRealism = field(default_factory=ChassisRealism)
 
@@ -96,11 +112,18 @@ def _override(config, values: dict, prefix: str = "") -> None:
     if not isinstance(values, dict):
         raise ValueError(f"{prefix or 'realism'} must be a mapping")
     known = {f.name for f in fields(config)}
-    for name, value in values.items():
+    # Parse shared body defaults before optional per-sensor overrides regardless
+    # of YAML key order. No state or random draws are created by this parsing.
+    ordered = sorted(values, key=lambda name: name in ("carrier_imu", "chassis_imu"))
+    for name in ordered:
+        value = values[name]
         if name not in known:
             raise ValueError(f"unknown realism field: {prefix}{name}")
         previous = getattr(config, name)
         label = f"{prefix}{name}"
+        if previous is None and name in ("carrier_imu", "chassis_imu"):
+            previous = replace(config.body_imu)
+            setattr(config, name, previous)
         if hasattr(previous, "__dataclass_fields__"):
             _override(previous, value, label + ".")
         elif isinstance(previous, bool):
@@ -110,7 +133,14 @@ def _override(config, values: dict, prefix: str = "") -> None:
         else:
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
                 raise ValueError(f"{label} must be finite numeric")
-            if value < 0 and name not in ("floor_tilt_deg", "head_yaw_drift_rad_s"):
+            if value < 0 and name not in (
+                "floor_tilt_deg", "head_yaw_drift_rad_s",
+                "yaw_estimate_drift_rad_s", "yaw_estimate_drift_accel_rad_s2",
+                "yaw_estimate_drift_wander_rad_s", "gyro_z_bias_rad_s",
+                "gyro_z_bias_ramp_rad_s2", "gyro_z_bias_ramp_delay_s",
+                "encoder_zero_drift_rad_s", "encoder_zero_drift_ramp_rad_s2",
+                "encoder_zero_drift_ramp_delay_s",
+            ):
                 raise ValueError(f"{label} must be nonnegative")
             if isinstance(previous, int):
                 if not isinstance(value, int):

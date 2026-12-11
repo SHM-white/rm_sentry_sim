@@ -4,6 +4,7 @@
 # Physical amplitudes and time constants multiply by scale; probabilities use
 # min(1, p*scale); nonzero quantization LSBs divide by max(scale, 1e-6).
 # Frequencies/counts (cogging cycles, RNG seed) do not scale. LSB=0 disables rounding.
+# New drift rates/accelerations multiply by scale; new ramp delays do NOT scale.
 enabled: true
 seed: 123
 scale: 1.0
@@ -30,6 +31,9 @@ big_yaw:
   viscous_nm_per_rad_s: 0.05  # N m/(rad/s)
   backlash_rad: 0.002         # rad, half play
   encoder_zero_err_rad: 0.002 # rad, fixed turn-on offset RMS
+  encoder_zero_drift_rad_s: 0.0        # signed, integrated encoder zero-slip rate
+  encoder_zero_drift_ramp_rad_s2: 0.0  # signed, rate acceleration
+  encoder_zero_drift_ramp_delay_s: 0.0 # signed seconds, ramp only; unscaled
   drop_prob: 0.001            # per CAN frame; state-machine frames never dropped
 
 # GM6020: current resolution/deadband, torque lag, cogging, friction and encoder play.
@@ -46,6 +50,9 @@ small_yaw:
   viscous_nm_per_rad_s: 0.01  # N m/(rad/s)
   backlash_rad: 0.001         # rad, half play
   encoder_noise_rad: 5.0e-4   # rad RMS
+  encoder_zero_drift_rad_s: 0.0
+  encoder_zero_drift_ramp_rad_s2: 0.0
+  encoder_zero_drift_ramp_delay_s: 0.0
   drop_prob: 0.001
 
 # Head DM-IMU: retains legacy noise/vibration and 4 ms/250 Hz pipeline.
@@ -59,6 +66,12 @@ head_imu:
   sample_jitter_ms: 0.5                 # missed sample probability = jitter/2 ms
   drop_prob: 0.002                      # entire accel/gyro/quaternion sample
   gyro_lsb_rad_s: 0.00107               # rad/s/count
+  yaw_estimate_drift_rad_s: 0.0         # signed world-yaw rate, rad/s
+  yaw_estimate_drift_accel_rad_s2: 0.0  # signed rate ramp, rad/s^2
+  yaw_estimate_drift_wander_rad_s: 0.0  # signed OU amplitude, abs=stddev, tau=60 s
+  gyro_z_bias_rad_s: 0.0               # signed local raw z bias
+  gyro_z_bias_ramp_rad_s2: 0.0
+  gyro_z_bias_ramp_delay_s: 0.0         # unscaled, delays ramp only
 
 # Carrier/chassis BMI088: independent states, existing float32 UDP wire format.
 body_imu:
@@ -70,6 +83,16 @@ body_imu:
   sample_jitter_ms: 0.5
   drop_prob: 0.002
   gyro_lsb_rad_s: 0.00107               # BMI088 +/-2000 dps
+  gyro_z_bias_rad_s: 0.0
+  gyro_z_bias_ramp_rad_s2: 0.0
+  gyro_z_bias_ramp_delay_s: 0.0
+
+# Optional independent BMI088 overrides inherit body_imu; omitted = old behavior.
+# carrier_imu:
+#   gyro_z_bias_ramp_rad_s2: 0.001      # signed rad/s^2 after boot calibration
+#   gyro_z_bias_ramp_delay_s: 4.0       # seconds, unscaled
+# chassis_imu:
+#   gyro_z_bias_rad_s: -0.01           # signed rad/s; boot calibration may remove it
 
 # DR16: per-channel neutral error and per-frame jitter (counts); drops hold last
 # valid 18-byte frame because the caller cannot represent an absent frame.
