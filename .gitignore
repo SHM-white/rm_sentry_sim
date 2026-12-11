@@ -6,3 +6,5 @@ __pycache__/
 sim/_skywalker_ctrl*.so
 tests/output/*.png
 *.csv
+# 实车录制数据需要随分支保存（回放/复现用），其余 CSV 输出仍忽略
+!data/real_runs/*.csv

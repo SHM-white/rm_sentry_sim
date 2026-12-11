@@ -65,6 +65,7 @@ from control_panel import (  # noqa: E402
 )
 from hw_bridge import CanImuHwBridge, Dr16Emulator  # noqa: E402
 from telemetry import TelemetryPublisher  # noqa: E402
+from scenario import Scenario  # noqa: E402
 from virtual_serial import VirtualSerialBridge  # noqa: E402
 from visualizer import SentryVisualizer  # noqa: E402
 
@@ -144,6 +145,22 @@ def main() -> int:
     parser.add_argument("--model", default=str(PROJECT_ROOT / "models" / "sentry_lite.xml"))
     parser.add_argument("--start-mode", choices=["safe", "manual", "nav", "cruise", "cruise_spin"], default="cruise_spin")
     parser.add_argument("--with-mpc", action="store_true", help="Launch TinyMPC client on /tmp/rm_sentry_mpc")
+    parser.add_argument("--replay-csv")
+    parser.add_argument("--replay-source", choices=("mpc", "ref"), default="mpc")
+    parser.add_argument("--replay-rate", type=float, default=100.0)
+    parser.add_argument("--replay-start-delay", type=float, default=3.2)
+    parser.add_argument("--replay-speed", type=float, default=1.0)
+    parser.add_argument("--replay-loop", action="store_true")
+    parser.add_argument("--replay-log", type=Path, help="Actual send CSV plus .clock.json telemetry clock anchor")
+    parser.add_argument("--log-csv")
+    parser.add_argument("--scenario", choices=("none", "manual_hold", "manual_sway", "manual_step"), default="none")
+    parser.add_argument("--scenario-amp", type=float, default=0.15)
+    parser.add_argument("--scenario-hz", type=float, default=0.5)
+    parser.add_argument("--scenario-start", type=float, default=6.0)
+    parser.add_argument("--scenario-dur", type=float, default=10.0)
+    parser.add_argument("--realism", type=Path)
+    parser.add_argument("--realism-scale", type=float, default=1.0,
+                        help="Multiply YAML scale; only used with --realism; enabled=false and scale=0 stay disabled")
     parser.add_argument("--traj", choices=["fixed", "sine", "rect", "orbit"], default="rect")
     parser.add_argument("--mpc-rate", type=float, default=100.0)
     parser.add_argument("--delay-ms", type=float, default=10.0, help="Vision serial RX FIFO delay (ms)")
@@ -155,6 +172,23 @@ def main() -> int:
     parser.add_argument("--duration", type=float, default=0.0)
     parser.add_argument("--fw-logs", action="store_true", help="Print stdout from both Zephyr executables")
     args = parser.parse_args()
+    if args.replay_csv and args.with_mpc:
+        parser.error("--replay-csv and --with-mpc are mutually exclusive")
+    if args.scenario != "none" and args.start_mode != "manual":
+        parser.error("--scenario requires --start-mode manual")
+    if args.replay_csv:
+        if not Path(args.replay_csv).is_file():
+            parser.error(f"Replay CSV not found: {args.replay_csv}")
+        if not all(math.isfinite(v) and v > 0 for v in (args.replay_rate, args.replay_speed)):
+            parser.error("--replay-rate and --replay-speed must be finite and positive")
+        if not math.isfinite(args.replay_start_delay) or args.replay_start_delay < 0:
+            parser.error("--replay-start-delay must be finite and nonnegative")
+    bridge_options = {}
+    if args.realism:
+        if not (PROJECT_ROOT / "sim" / "realism.py").is_file():
+            parser.error("--realism requires sim/realism.py, which is not installed")
+        from realism import load_realism_config
+        bridge_options["realism"] = load_realism_config(args.realism, scale=args.realism_scale)
 
     gimbal_exe = PROJECT_ROOT / "build_fw" / "sentry_gimbal" / "zephyr" / "zephyr.exe"
     chassis_exe = PROJECT_ROOT / "build_fw" / "sentry_chassis" / "zephyr" / "zephyr.exe"
@@ -180,10 +214,12 @@ def main() -> int:
     mujoco.mj_forward(model, data)
     model.opt.timestep = 0.001  # 1000 Hz physics
 
-    hw = CanImuHwBridge(model, data, noise_enabled=not args.no_noise, noise_scale=args.noise_scale)
-    dr16 = Dr16Emulator(target_mode=args.start_mode)
+    hw = CanImuHwBridge(model, data, noise_enabled=not args.no_noise, noise_scale=args.noise_scale, **bridge_options)
+    dr16 = Dr16Emulator(target_mode=args.start_mode, realism=bridge_options.get("realism"))
+    scenario = Scenario(args.scenario, args.scenario_amp, args.scenario_hz, args.scenario_start, args.scenario_dur)
     vis = SentryVisualizer(model, small_yaw_min_rel=-0.2733, small_yaw_max_rel=0.9309)
-    telemetry = TelemetryPublisher(udp_host="127.0.0.1", udp_port=9870, udp_enabled=True)
+    telemetry = TelemetryPublisher(udp_host="127.0.0.1", udp_port=9870, udp_enabled=True,
+                                   csv_path=Path(args.log_csv) if args.log_csv else None)
 
     # Spawn real Zephyr firmware processes + optional MPC client
     fw_out = None if args.fw_logs else subprocess.DEVNULL
@@ -191,6 +227,15 @@ def main() -> int:
     chassis_proc = subprocess.Popen([str(chassis_exe)], stdout=fw_out, stderr=fw_out)
 
     mpc_proc = None
+    replay_proc = None
+    if args.replay_csv:
+        replay_proc = subprocess.Popen([
+            sys.executable, str(PROJECT_ROOT / "sim" / "replay_client.py"),
+            "--csv", args.replay_csv, "--port", "/tmp/rm_sentry_mpc",
+            "--rate", str(args.replay_rate), "--source", args.replay_source,
+            "--start-delay", str(args.replay_start_delay), "--speed", str(args.replay_speed),
+        ] + (["--loop"] if args.replay_loop else [])
+          + (["--log", str(args.replay_log)] if args.replay_log else []))
     if args.with_mpc:
         mpc_proc = subprocess.Popen(
             [
@@ -439,6 +484,11 @@ def main() -> int:
 
     step_idx = 0
     wall_t0 = time.monotonic()
+    telemetry_wall_t0 = wall_t0
+    if args.replay_log and args.replay_csv:
+        args.replay_log.parent.mkdir(parents=True, exist_ok=True)
+        Path(str(args.replay_log) + ".clock.json").write_text(
+            json.dumps({"telemetry_monotonic_s": telemetry_wall_t0}) + "\n", encoding="utf-8")
     last_print_t = 0.0
     last_ui_t = 0.0
     head_yaw = 0.0
@@ -490,6 +540,7 @@ def main() -> int:
             if step_idx % 14 == 0:
                 was_label = dr16.mode_label()
                 dr16.update_startup(data.time)
+                scenario.apply(float(data.time), dr16)
                 if dr16.mode_label() != was_label:
                     _print_status()
                 rc_pty.write(dr16.encode_frame())
@@ -521,6 +572,10 @@ def main() -> int:
                         "pitch_torque": float(data.ctrl[hw.act_p]),
                         "can_rx": hw.can_rx_count,
                         "can_tx": hw.can_tx_count,
+                        "mode": dr16.mode_label(),
+                        "rc_yaw_norm": float(dr16.gimbal_yaw_norm),
+                        "small_yaw_vel": float(data.qvel[hw.sy_qvel]),
+                        "sim_wall_ms": int((time.monotonic() - telemetry_wall_t0) * 1000),
                     }
                 )
 
@@ -571,13 +626,14 @@ def main() -> int:
             viewer.close()
         telemetry.close()
         hw.close()
-        for proc in (mpc_proc, gimbal_proc, chassis_proc):
+        for proc in (replay_proc, mpc_proc, gimbal_proc, chassis_proc):
             if proc is not None and proc.poll() is None:
                 proc.terminate()
                 try:
                     proc.wait(timeout=2.0)
                 except subprocess.TimeoutExpired:
                     proc.kill()
+                    proc.wait()
         for ep in (rc_pty, nav_pty, ref_pty, vision_bridge, ib_bridge):
             ep.close()
 

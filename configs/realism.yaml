@@ -1,0 +1,87 @@
+# Opt-in real vehicle uncertainty, separate from legacy --noise-scale.
+# enabled=false or scale=0 follows the old bridge path exactly.
+# Reproducible study levels: mild 0.3 / realistic 1.0 / harsh 2.0.
+# Physical amplitudes and time constants multiply by scale; probabilities use
+# min(1, p*scale); nonzero quantization LSBs divide by max(scale, 1e-6).
+# Frequencies/counts (cogging cycles, RNG seed) do not scale. LSB=0 disables rounding.
+enabled: true
+seed: 123
+scale: 1.0
+# Optional signed, coherent AHRS heading drift: world yaw and local gyro agree.
+# Zero preserves the existing model; does not directly perturb physical joints.
+head_yaw_drift_rad_s: 0.0
+
+# Native velocity motor: delayed CAN/encoder, imperfect torque and transmission.
+# These CAN settings also serve as defaults for other buses; small Yaw overrides
+# its own settings below. Delays apply once, rounded up on the 1 kHz timeline.
+big_yaw:
+  cmd_delay_ms: 1.2             # ms
+  cmd_jitter_ms: 0.15          # ms, uniform positive jitter
+  fb_delay_ms: 1.0             # ms
+  fb_pos_lsb_rad: 3.8e-4       # rad/count
+  fb_vel_lsb_rad_s: 0.0146     # rad/s/count
+  fb_pos_noise_rad: 2.0e-4     # rad RMS
+  fb_vel_noise_rad_s: 0.01     # rad/s RMS
+  torque_tau_ms: 1.5          # ms
+  torque_ripple_frac: 0.03    # relative RMS
+  torque_quant_nm: 0.01       # N m/count
+  coulomb_nm: 0.10            # N m
+  stiction_nm: 0.15           # N m, breakaway
+  viscous_nm_per_rad_s: 0.05  # N m/(rad/s)
+  backlash_rad: 0.002         # rad, half play
+  encoder_zero_err_rad: 0.002 # rad, fixed turn-on offset RMS
+  drop_prob: 0.001            # per CAN frame; state-machine frames never dropped
+
+# GM6020: current resolution/deadband, torque lag, cogging, friction and encoder play.
+small_yaw:
+  cmd_delay_ms: 1.0
+  cmd_jitter_ms: 0.15
+  current_lsb_a: 1.0e-4       # A/count
+  current_deadband_a: 0.01    # A
+  torque_tau_ms: 1.0
+  cogging_frac: 0.02          # fraction of rated joint torque
+  cogging_cycles_per_rev: 12  # cycles/revolution
+  coulomb_nm: 0.035           # N m
+  stiction_nm: 0.05           # N m
+  viscous_nm_per_rad_s: 0.01  # N m/(rad/s)
+  backlash_rad: 0.001         # rad, half play
+  encoder_noise_rad: 5.0e-4   # rad RMS
+  drop_prob: 0.001
+
+# Head DM-IMU: retains legacy noise/vibration and 4 ms/250 Hz pipeline.
+# Bias random walks update each 2 ms publish tick, including missed samples.
+head_imu:
+  gyro_bias_rw_rad_s_sqrt_s: 5.0e-4       # (rad/s)/sqrt(s)
+  gyro_bias_instability_rad_s: 1.5e-3    # rad/s RMS; 30 s correlation
+  gyro_scale_err: 0.005                  # fractional RMS/axis
+  gyro_misalign_mrad: 5                  # mrad RMS/axis, fixed mounting error
+  accel_bias_rw_m_s2_sqrt_s: 2.0e-3      # (m/s^2)/sqrt(s)
+  sample_jitter_ms: 0.5                 # missed sample probability = jitter/2 ms
+  drop_prob: 0.002                      # entire accel/gyro/quaternion sample
+  gyro_lsb_rad_s: 0.00107               # rad/s/count
+
+# Carrier/chassis BMI088: independent states, existing float32 UDP wire format.
+body_imu:
+  gyro_bias_rw_rad_s_sqrt_s: 5.0e-4
+  gyro_bias_instability_rad_s: 1.5e-3
+  gyro_scale_err: 0.005
+  gyro_misalign_mrad: 5
+  accel_bias_rw_m_s2_sqrt_s: 2.0e-3
+  sample_jitter_ms: 0.5
+  drop_prob: 0.002
+  gyro_lsb_rad_s: 0.00107               # BMI088 +/-2000 dps
+
+# DR16: per-channel neutral error and per-frame jitter (counts); drops hold last
+# valid 18-byte frame because the caller cannot represent an absent frame.
+rc:
+  neutral_offset_counts: 4             # counts RMS
+  jitter_counts: 1.5                   # counts RMS
+  drop_prob: 0.001
+
+# Ground/chassis: construction-only gravity/contact variation; per-step drag/play.
+chassis:
+  floor_tilt_deg: 0.2                  # deg, about y; |g| remains 9.81 m/s^2
+  wheel_friction_scale: 0.05           # relative uniform +/- per contact tire
+  rolling_resistance_nm: 0.25          # N m, linear transition within 0.01 rad/s
+  steer_coulomb_nm: 0.03               # N m; static band within 0.001 rad/s
+  steer_backlash_rad: 0.0005           # rad, half play
