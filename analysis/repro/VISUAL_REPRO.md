@@ -14,6 +14,9 @@
 
 # 实车上位机轨迹：回放 data/real_runs/ 的实车 MPC 指令，与实车 3.833 Hz 响应叠图
 .venv/bin/python analysis/repro/visual_repro.py replay
+
+# 自由驾驶：自己控制仿真里的车（控制面板 + 终端按键 + 3D 窗口快捷键，一直跑到关窗口/Ctrl+C）
+.venv/bin/python analysis/repro/visual_repro.py drive
 ```
 
 - 默认时长：`bug1 = 70 s`、`bug2 = 24 s`、`replay = 34 s`；可用 `--duration 30` 覆盖。
@@ -24,6 +27,33 @@
   ```bash
   .venv/bin/python analysis/repro/visual_repro.py bug1 --headless
   ```
+
+## 怎么控制仿真里的车
+
+`bug1` / `bug2` / `replay` 三个 case 为了复现实验，遥控输入被场景脚本锁定了（否则你打杆会破坏复现），
+所以它们不能手动开车。想自己驾驶用 **`drive`**，或直接运行：
+
+```bash
+.venv/bin/python sim/run_hil.py --start-mode manual
+# 或 ./start.sh 启动器里选 HIL + 初始模式 Manual
+```
+
+`drive` 模式启动后约 2.6 s 会完成 SAFE 姿态标定并自动切到 `MANUAL`，之后有三套互不冲突的通道
+（`run_hil.py` 默认全部开启）：
+
+| 通道 | 底盘 | 云台瞄准 | 模式/动作 |
+|---|---|---|---|
+| 悬浮控制面板（默认自动弹出的独立窗口） | 长按 `W/A/S/D` | 长按 `I/J/K/L` 或方向键 | `1`~`5` 模式、`T` 小陀螺、`F` 开火、`X` 急停、`Space`/`P` 暂停、`R` 复位、`[`/`]` 视觉延迟 |
+| 启动它的终端（需聚焦终端） | `W/A/S/D` | `I/J/K/L`/方向键 | 同上 |
+| MuJoCo 3D 窗口（零冲突键，窗口要获得焦点） | `Numpad 8/2/4/6` 前/后/左/右 | `Numpad 7/9` yaw 左/右，`Up/Down` 或 `KP +/-` pitch | `F6`~`F10` Safe/Manual/Nav/Cruise/Cruise+Spin、`6` 小陀螺、`7` 开火、`8/9` 延迟、`F11` 暂停、`F12` 复位、`Numpad 5`/`Del`/`End` 停 |
+
+注意：
+
+- 控制只在 **MANUAL** 模式有效；如果面板/窗口显示的不是 `MANUAL`，按 `F7` 或面板 `2`。
+- 底盘平移是"车体速度"指令，按一下按住的时长决定走多远；云台 yaw 会同时带动大/小 Yaw。
+- `drive --headless` 必须带 `--duration`（无窗口时没有退出条件），例如：
+  `.venv/bin/python analysis/repro/visual_repro.py drive --headless --duration 10`。
+- `--no-panel` / `--no-tty-keys` 会分别关掉面板/终端通道；不加就是全开。
 
 ## 每个 case 看什么
 
