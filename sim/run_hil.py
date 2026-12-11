@@ -70,45 +70,52 @@ from virtual_serial import VirtualSerialBridge  # noqa: E402
 from visualizer import SentryVisualizer  # noqa: E402
 
 # ============================================================================
-# 复现分支开关：每个“复现分支”只改这一行（off / bug1 / bug2 / replay）。
-# 用 git 切分支后直接 ./start.sh 即可，启动时会自动套用对应场景，不需要记参数。
-# off：正常仿真（默认）。
-# bug1：手动档 + carrier BMI088 gyro z 缓慢零偏（小 Yaw 左漂、大 Yaw 附加速度随偏角增大）。
-# bug2：手动档 + 大 Yaw 150 ms 转矩滞后（摆头后 2 Hz 尾部振荡），用面板/摇杆自己操作。
-# replay：自动回放 data/real_runs 的实车指令 + replay_damped 配置（只看，不用操作）。
+# 复现预设：单分支、运行时切换（不再需要切 git 分支）。
+#   --preset / 环境变量 SIM_PRESET = off | bug1 | bug2 | all | replay（本分支默认 all）
+#   off    正常仿真
+#   bug1   manual + carrier BMI088 gyro z 缓慢零偏（现象1：小Yaw左漂、大Yaw附加速度）
+#   bug2   manual + 大 Yaw 150ms 转矩滞后（现象2：摆头后约2Hz尾部振荡）
+#   all    manual + 同时打开现象1+现象2的非理想项（一次运行可先后观察两个现象）
+#   replay nav + 回放实车 MPC 指令 + replay_damped 配置
+# 用法：SIM_PRESET=all ./start.sh   或   .venv/bin/python sim/run_hil.py --preset bug1
 # ============================================================================
-BRANCH_PRESET = "off"
-BRANCH_REPLAY_CSV = PROJECT_ROOT / "data" / "real_runs" / "spinning_target_1796977276076.csv"
-BRANCH_BUG2_REALISM = PROJECT_ROOT / "analysis" / "repro" / "configs" / "big_lag_only.yaml"
-BRANCH_REPLAY_REALISM = PROJECT_ROOT / "analysis" / "repro" / "configs" / "replay_damped.yaml"
+PRESET_CHOICES = ("off", "bug1", "bug2", "all", "replay")
+# 单分支 sim-repro-all 默认直接复现全部；正常仿真用 SIM_PRESET=off / --preset off。
+DEFAULT_PRESET = "all"
+PRESET_REPLAY_CSV = PROJECT_ROOT / "data" / "real_runs" / "spinning_target_1796977276076.csv"
+PRESET_BUG1_REALISM = PROJECT_ROOT / "configs" / "fidelity" / "bug1_carrier_bias.yaml"
+PRESET_BUG2_REALISM = PROJECT_ROOT / "analysis" / "repro" / "configs" / "big_lag_only.yaml"
+PRESET_ALL_REALISM = PROJECT_ROOT / "configs" / "fidelity" / "repro_all.yaml"
+PRESET_REPLAY_REALISM = PROJECT_ROOT / "analysis" / "repro" / "configs" / "replay_damped.yaml"
 
 
-def _apply_branch_preset(args: argparse.Namespace) -> None:
-    preset = BRANCH_PRESET
+def _apply_preset(args: argparse.Namespace) -> None:
+    preset = (args.preset or os.environ.get("SIM_PRESET", DEFAULT_PRESET)).strip().lower() or "off"
+    if preset not in PRESET_CHOICES:
+        raise SystemExit(f"unknown preset: {preset} (choices: {', '.join(PRESET_CHOICES)})")
+    args.preset = preset
     if preset == "off":
         return
-    args.with_mpc = False  # 复现分支统一不开内置自瞄，避免和场景/回放冲突
-    if preset == "bug1":
-        # 实车现象1：carrier BMI088 planar-yaw 零偏升温漂移，经静止锁存 reference_rate 漏进
-        # 手动世界角目标 -> 小 Yaw 左漂 + allocator 中心项把 delta 变成大 Yaw 附加world rate。
+    args.with_mpc = False  # 复现预设统一不开内置自瞄，避免和场景/回放冲突
+    if preset in ("bug1", "all"):
+        # 现象1：carrier BMI088 planar-yaw 零偏升温漂移，经静止锁存 reference_rate 漏进
+        # 手动世界角目标 -> 小 Yaw 左漂 + allocator 中心项把 delta 变成大 Yaw 附加 world rate。
         args.start_mode = "manual"
         if not args.realism:
-            args.realism = PROJECT_ROOT / "configs" / "fidelity" / "bug1_carrier_bias.yaml"
+            args.realism = PRESET_ALL_REALISM if preset == "all" else PRESET_BUG1_REALISM
     elif preset == "bug2":
         args.start_mode = "manual"
         if not args.realism:
-            args.realism = BRANCH_BUG2_REALISM
+            args.realism = PRESET_BUG2_REALISM
     elif preset == "replay":
         args.start_mode = "nav"
         if not args.replay_csv:
-            args.replay_csv = str(BRANCH_REPLAY_CSV)
+            args.replay_csv = str(PRESET_REPLAY_CSV)
             args.replay_source = "mpc"
             args.delay_ms = 0.0
             if not args.realism:
-                args.realism = BRANCH_REPLAY_REALISM
-    else:
-        raise SystemExit(f"unknown BRANCH_PRESET: {preset}")
-    print(f"[HIL] branch preset={preset} start_mode={args.start_mode} realism={args.realism}", flush=True)
+                args.realism = PRESET_REPLAY_REALISM
+    print(f"[HIL] preset={preset} start_mode={args.start_mode} realism={args.realism}", flush=True)
 
 
 def _set_raw_nonblock(fd: int) -> None:
@@ -204,6 +211,8 @@ def main() -> int:
     parser.add_argument("--realism", type=Path)
     parser.add_argument("--realism-scale", type=float, default=1.0,
                         help="Multiply YAML scale; only used with --realism; enabled=false and scale=0 stay disabled")
+    parser.add_argument("--preset", choices=PRESET_CHOICES, default=None,
+                        help="复现预设；也可用环境变量 SIM_PRESET（start.sh 直接继承）")
     parser.add_argument("--traj", choices=["fixed", "sine", "rect", "orbit"], default="rect")
     parser.add_argument("--mpc-rate", type=float, default=100.0)
     parser.add_argument("--delay-ms", type=float, default=10.0, help="Vision serial RX FIFO delay (ms)")
@@ -215,7 +224,7 @@ def main() -> int:
     parser.add_argument("--duration", type=float, default=0.0)
     parser.add_argument("--fw-logs", action="store_true", help="Print stdout from both Zephyr executables")
     args = parser.parse_args()
-    _apply_branch_preset(args)
+    _apply_preset(args)
     if args.replay_csv and args.with_mpc:
         parser.error("--replay-csv and --with-mpc are mutually exclusive")
     if args.scenario != "none" and args.start_mode != "manual":
