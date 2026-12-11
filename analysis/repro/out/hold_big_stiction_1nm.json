@@ -1,0 +1,17 @@
+{
+  "reproduced": false,
+  "rc_yaw_norm_always_zero": true,
+  "drift_segment": null,
+  "monotonic_abs_q_rise_rad": 0.009172623263531122,
+  "drift_definition": "0.5 s mean |q| increasing, <=0.002 rad step tolerance; exclude t<6 s",
+  "pursuit": false,
+  "pursuit_intervals": [],
+  "growth_first_time": null,
+  "stop_time": null,
+  "q_min_rad": -0.013092172978626068,
+  "q_max_rad": -0.003040746481829753,
+  "max_big_speed_rad_s": 0.0006334994939023491,
+  "mean_big_speed_rad_s": -1.0395445662297057e-05,
+  "end_big_displacement_rad": -0.0005616086238757606,
+  "max_big_displacement_rad": 0.000562002322622654
+}

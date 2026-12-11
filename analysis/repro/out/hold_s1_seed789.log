@@ -1,0 +1,38 @@
+==============================================================================================
+[HIL] Real Zephyr Dual-Board Firmware Launched (worktree @ 0793a43+worktree):
+  Gimbal ELF : /home/shm-white/rm_sentry_sim/build_fw/sentry_gimbal/zephyr/zephyr.exe
+  Chassis ELF: /home/shm-white/rm_sentry_sim/build_fw/sentry_chassis/zephyr/zephyr.exe
+  Note: Holding Safe for 2.6s while onboard BMI088 PlanarYawIntegrator calibrates...
+==============================================================================================
+[t= 0.03s | SAFE] head=(  +0.0deg,  +0.0deg) wz=+0.00 by=(-0.00, -0.00) sy=+0.000 can_cmd=118
+[t= 2.05s | SAFE] head=(  +0.0deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) sy=+0.000 can_cmd=6154
+[HIL | worktree @ 0793a43+worktree] Mode=NAV+AUTOAIM (target=manual) | Manual(vx=+0.0, vy=+0.0, yaw=+0.0, pitch=+0.0, spin=False, fire=False) | VisionDelay=10ms | RUNNING
+[HIL | worktree @ 0793a43+worktree] Mode=MANUAL (target=manual) | Manual(vx=+0.0, vy=+0.0, yaw=+0.0, pitch=+0.0, spin=False, fire=False) | VisionDelay=10ms | RUNNING
+[t= 4.06s | MANUAL] head=(  +0.0deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) sy=+0.000 can_cmd=14360
+[t= 6.07s | MANUAL] head=(  -0.0deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) sy=-0.000 can_cmd=23418
+[t= 8.09s | MANUAL] head=(  -0.3deg, +15.1deg) wz=+0.00 by=(-0.01, -0.00) sy=+0.003 can_cmd=32484
+[t=10.10s | MANUAL] head=(  -0.3deg, +15.1deg) wz=+0.00 by=(-0.01, -0.00) sy=+0.005 can_cmd=41188
+[t=12.11s | MANUAL] head=(  -0.4deg, +15.1deg) wz=+0.00 by=(-0.01, -0.00) sy=+0.005 can_cmd=50248
+[t=14.12s | MANUAL] head=(  -0.4deg, +15.1deg) wz=+0.00 by=(-0.01, -0.00) sy=+0.005 can_cmd=59302
+[t=16.14s | MANUAL] head=(  -0.4deg, +15.1deg) wz=+0.00 by=(-0.01, -0.00) sy=+0.004 can_cmd=68368
+[t=18.15s | MANUAL] head=(  -0.4deg, +15.1deg) wz=+0.00 by=(-0.01, -0.00) sy=+0.004 can_cmd=77422
+[t=20.16s | MANUAL] head=(  -0.4deg, +15.1deg) wz=+0.00 by=(-0.01, -0.00) sy=+0.006 can_cmd=86479
+[t=22.18s | MANUAL] head=(  -0.3deg, +15.1deg) wz=+0.00 by=(-0.01, -0.00) sy=+0.007 can_cmd=95534
+[t=24.19s | MANUAL] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.01, -0.00) sy=+0.011 can_cmd=104602
+[t=26.20s | MANUAL] head=(  -0.0deg, +15.1deg) wz=+0.00 by=(-0.01, -0.00) sy=+0.012 can_cmd=113656
+[t=28.22s | MANUAL] head=(  +0.0deg, +15.1deg) wz=-0.00 by=(-0.01, -0.00) sy=+0.014 can_cmd=122713
+[t=30.23s | MANUAL] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.02, -0.00) sy=+0.014 can_cmd=131770
+[t=32.24s | MANUAL] head=(  +0.2deg, +15.1deg) wz=+0.00 by=(-0.01, +0.01) sy=+0.015 can_cmd=140836
+[t=34.25s | MANUAL] head=(  +0.0deg, +15.1deg) wz=+0.00 by=(-0.01, -0.00) sy=+0.007 can_cmd=149892
+[t=36.27s | MANUAL] head=(  +0.0deg, +15.1deg) wz=+0.00 by=(-0.01, -0.00) sy=+0.007 can_cmd=158948
+[t=38.28s | MANUAL] head=(  +0.0deg, +15.1deg) wz=+0.00 by=(-0.01, -0.00) sy=+0.007 can_cmd=168004
+[t=40.29s | MANUAL] head=(  +0.0deg, +15.1deg) wz=+0.00 by=(-0.01, +0.00) sy=+0.006 can_cmd=177070
+[t=42.31s | MANUAL] head=(  +0.1deg, +15.1deg) wz=+0.00 by=(-0.00, +0.00) sy=+0.006 can_cmd=186127
+[t=44.32s | MANUAL] head=(  +0.2deg, +15.1deg) wz=+0.00 by=(-0.00, +0.00) sy=+0.006 can_cmd=195184
+[t=46.33s | MANUAL] head=(  +0.3deg, +15.1deg) wz=+0.00 by=(-0.00, +0.00) sy=+0.006 can_cmd=204238
+[t=48.34s | MANUAL] head=(  +0.4deg, +15.1deg) wz=+0.00 by=(+0.01, +0.00) sy=+0.001 can_cmd=213304
+[t=50.36s | MANUAL] head=(  +0.2deg, +15.1deg) wz=+0.00 by=(+0.01, +0.00) sy=-0.006 can_cmd=222358
+[t=52.37s | MANUAL] head=(  +0.2deg, +15.1deg) wz=-0.00 by=(+0.01, +0.00) sy=-0.008 can_cmd=231416
+[t=54.38s | MANUAL] head=(  +0.2deg, +15.1deg) wz=+0.00 by=(+0.01, +0.00) sy=-0.009 can_cmd=240469
+[t=56.40s | MANUAL] head=(  +0.2deg, +15.1deg) wz=-0.00 by=(+0.02, +0.00) sy=-0.012 can_cmd=249538
+[t=58.41s | MANUAL] head=(  +0.2deg, +15.1deg) wz=+0.00 by=(+0.02, -0.00) sy=-0.015 can_cmd=258592

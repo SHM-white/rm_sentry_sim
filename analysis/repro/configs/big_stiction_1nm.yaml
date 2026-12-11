@@ -1,0 +1,63 @@
+enabled: true
+seed: 123
+scale: 1.0
+head_yaw_drift_rad_s: 0.0
+big_yaw:
+  cmd_delay_ms: 1.2
+  cmd_jitter_ms: 0.15
+  fb_delay_ms: 1.0
+  fb_pos_lsb_rad: 0.00038
+  fb_vel_lsb_rad_s: 0.0146
+  fb_pos_noise_rad: 0.0002
+  fb_vel_noise_rad_s: 0.01
+  torque_tau_ms: 1.5
+  torque_ripple_frac: 0.03
+  torque_quant_nm: 0.01
+  coulomb_nm: 0.1
+  stiction_nm: 1.0
+  viscous_nm_per_rad_s: 0.05
+  backlash_rad: 0.002
+  encoder_zero_err_rad: 0.002
+  drop_prob: 0.001
+small_yaw:
+  cmd_delay_ms: 1.0
+  cmd_jitter_ms: 0.15
+  current_lsb_a: 0.0001
+  current_deadband_a: 0.01
+  torque_tau_ms: 1.0
+  cogging_frac: 0.02
+  cogging_cycles_per_rev: 12
+  coulomb_nm: 0.035
+  stiction_nm: 0.05
+  viscous_nm_per_rad_s: 0.01
+  backlash_rad: 0.001
+  encoder_noise_rad: 0.0005
+  drop_prob: 0.001
+head_imu:
+  gyro_bias_rw_rad_s_sqrt_s: 0.0005
+  gyro_bias_instability_rad_s: 0.0015
+  gyro_scale_err: 0.005
+  gyro_misalign_mrad: 5
+  accel_bias_rw_m_s2_sqrt_s: 0.002
+  sample_jitter_ms: 0.5
+  drop_prob: 0.002
+  gyro_lsb_rad_s: 0.00107
+body_imu:
+  gyro_bias_rw_rad_s_sqrt_s: 0.0005
+  gyro_bias_instability_rad_s: 0.0015
+  gyro_scale_err: 0.005
+  gyro_misalign_mrad: 5
+  accel_bias_rw_m_s2_sqrt_s: 0.002
+  sample_jitter_ms: 0.5
+  drop_prob: 0.002
+  gyro_lsb_rad_s: 0.00107
+rc:
+  neutral_offset_counts: 0
+  jitter_counts: 0
+  drop_prob: 0
+chassis:
+  floor_tilt_deg: 0.2
+  wheel_friction_scale: 0.05
+  rolling_resistance_nm: 0.25
+  steer_coulomb_nm: 0.03
+  steer_backlash_rad: 0.0005

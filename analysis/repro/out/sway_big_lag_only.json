@@ -1,0 +1,15 @@
+{
+  "sustained_by_threshold": true,
+  "longest_env_above_005_s": 2.9600000000036175,
+  "last_env_above_005_after_stop_s": 2.9650000000001953,
+  "decay_tau_s": 1.441824467010399,
+  "decay_fit_r2": 0.979119985634068,
+  "tail_peak_2_20_hz": 2.0,
+  "active_peak_2_20_hz": 2.0512820512820515,
+  "tail_peak_02_20_hz": 2.0,
+  "phase_big_vs_rc_deg": -34.14191978090194,
+  "phase_reference": "scenario rc_yaw_norm; emulator and firmware sign conversions included",
+  "tail_zero_crossings": 41,
+  "tail_max_speed_rad_s": 0.41533187281369605,
+  "final_2s_speed_rms": 0.00017745849041754706
+}

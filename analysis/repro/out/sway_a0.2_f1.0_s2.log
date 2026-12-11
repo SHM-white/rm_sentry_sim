@@ -1,0 +1,21 @@
+==============================================================================================
+[HIL] Real Zephyr Dual-Board Firmware Launched (worktree @ 0793a43+worktree):
+  Gimbal ELF : /home/shm-white/rm_sentry_sim/build_fw/sentry_gimbal/zephyr/zephyr.exe
+  Chassis ELF: /home/shm-white/rm_sentry_sim/build_fw/sentry_chassis/zephyr/zephyr.exe
+  Note: Holding Safe for 2.6s while onboard BMI088 PlanarYawIntegrator calibrates...
+==============================================================================================
+[t= 0.03s | SAFE] head=(  +0.0deg,  -0.0deg) wz=+0.00 by=(+0.00, +0.00) sy=-0.000 can_cmd=118
+[t= 2.05s | SAFE] head=(  -0.0deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) sy=-0.000 can_cmd=6156
+[HIL | worktree @ 0793a43+worktree] Mode=NAV+AUTOAIM (target=manual) | Manual(vx=+0.0, vy=+0.0, yaw=+0.0, pitch=+0.0, spin=False, fire=False) | VisionDelay=10ms | RUNNING
+[HIL | worktree @ 0793a43+worktree] Mode=MANUAL (target=manual) | Manual(vx=+0.0, vy=+0.0, yaw=+0.0, pitch=+0.0, spin=False, fire=False) | VisionDelay=10ms | RUNNING
+[t= 4.06s | MANUAL] head=(  +0.5deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) sy=+0.009 can_cmd=13644
+[t= 6.07s | MANUAL] head=(  +3.5deg, +15.1deg) wz=-0.00 by=(+0.03, +0.06) sy=+0.029 can_cmd=22218
+[t= 8.09s | MANUAL] head=(  +7.6deg, +15.1deg) wz=-0.00 by=(+0.14, -0.17) sy=-0.004 can_cmd=31284
+[t=10.10s | MANUAL] head=( +10.8deg, +15.1deg) wz=-0.00 by=(+0.19, -0.13) sy=-0.005 can_cmd=40338
+[t=12.11s | MANUAL] head=( +14.2deg, +15.1deg) wz=-0.00 by=(+0.24, -0.09) sy=+0.010 can_cmd=49398
+[t=14.12s | MANUAL] head=( +18.4deg, +15.1deg) wz=-0.00 by=(+0.32, -0.09) sy=+0.002 can_cmd=58452
+[t=16.14s | MANUAL] head=( +23.5deg, +15.1deg) wz=-0.00 by=(+0.43, -0.10) sy=-0.016 can_cmd=67448
+[t=18.15s | MANUAL] head=( +24.1deg, +15.1deg) wz=+0.00 by=(+0.42, +0.00) sy=+0.003 can_cmd=76229
+[t=20.16s | MANUAL] head=( +25.3deg, +15.1deg) wz=+0.00 by=(+0.42, +0.00) sy=+0.022 can_cmd=85256
+[t=21.81s | MANUAL] head=( +26.8deg, +15.1deg) wz=+0.00 by=(+0.45, +0.01) sy=+0.021 can_cmd=94164
+[t=23.60s | MANUAL] head=( +25.5deg, +15.1deg) wz=+0.00 by=(+0.45, +0.00) sy=-0.004 can_cmd=102695

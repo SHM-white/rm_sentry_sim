@@ -1,0 +1,25 @@
+[
+  {
+    "name": "replay_damped",
+    "duration": 25,
+    "mode": "nav",
+    "replay": true,
+    "config": "analysis/repro/configs/replay_damped.yaml"
+  },
+  {
+    "name": "sway_big_friction_only",
+    "duration": 24,
+    "scenario": "manual_sway",
+    "amp": 0.2,
+    "hz": 1,
+    "config": "analysis/repro/configs/big_friction_only.yaml"
+  },
+  {
+    "name": "sway_big_lag_only",
+    "duration": 24,
+    "scenario": "manual_sway",
+    "amp": 0.2,
+    "hz": 1,
+    "config": "analysis/repro/configs/big_lag_only.yaml"
+  }
+]

@@ -1,0 +1,5 @@
+P0 manual with explicit realism scale 1.0: exit 0, 1600 telemetry rows, t=8.000 s.
+Compare only telemetry at t=6..8 s against reused C1 manual_hold.csv:
+Big yaw speed std: 0.00171103999 vs 0.00053880206 rad/s.
+Small yaw mean: 0.00319402349 vs -0.00421282043 rad.
+P0 is wiring/entry evidence, not a steady-state replication experiment.

@@ -1,0 +1,44 @@
+[
+  {
+    "name": "hold_s1_seed123",
+    "duration": 60,
+    "scenario": "manual_hold",
+    "scale": 1,
+    "config": "analysis/repro/configs/seed_123.yaml"
+  },
+  {
+    "name": "hold_s1_seed456",
+    "duration": 60,
+    "scenario": "manual_hold",
+    "scale": 1,
+    "config": "analysis/repro/configs/seed_456.yaml"
+  },
+  {
+    "name": "hold_s1_seed789",
+    "duration": 60,
+    "scenario": "manual_hold",
+    "scale": 1,
+    "config": "analysis/repro/configs/seed_789.yaml"
+  },
+  {
+    "name": "hold_s2_seed123",
+    "duration": 60,
+    "scenario": "manual_hold",
+    "scale": 2,
+    "config": "analysis/repro/configs/seed_123.yaml"
+  },
+  {
+    "name": "hold_s2_seed456",
+    "duration": 60,
+    "scenario": "manual_hold",
+    "scale": 2,
+    "config": "analysis/repro/configs/seed_456.yaml"
+  },
+  {
+    "name": "hold_s2_seed789",
+    "duration": 60,
+    "scenario": "manual_hold",
+    "scale": 2,
+    "config": "analysis/repro/configs/seed_789.yaml"
+  }
+]

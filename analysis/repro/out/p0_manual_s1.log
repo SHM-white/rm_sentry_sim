@@ -1,0 +1,12 @@
+==============================================================================================
+[HIL] Real Zephyr Dual-Board Firmware Launched (worktree @ 0793a43+worktree):
+  Gimbal ELF : /home/shm-white/rm_sentry_sim/build_fw/sentry_gimbal/zephyr/zephyr.exe
+  Chassis ELF: /home/shm-white/rm_sentry_sim/build_fw/sentry_chassis/zephyr/zephyr.exe
+  Note: Holding Safe for 2.6s while onboard BMI088 PlanarYawIntegrator calibrates...
+==============================================================================================
+[t= 0.03s | SAFE] head=(  -0.0deg,  +0.0deg) wz=+0.00 by=(+0.00, +0.00) sy=+0.000 can_cmd=117
+[t= 2.05s | SAFE] head=(  +0.0deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) sy=+0.000 can_cmd=6153
+[HIL | worktree @ 0793a43+worktree] Mode=NAV+AUTOAIM (target=manual) | Manual(vx=+0.0, vy=+0.0, yaw=+0.0, pitch=+0.0, spin=False, fire=False) | VisionDelay=10ms | RUNNING
+[HIL | worktree @ 0793a43+worktree] Mode=MANUAL (target=manual) | Manual(vx=+0.0, vy=+0.0, yaw=+0.0, pitch=+0.0, spin=False, fire=False) | VisionDelay=10ms | RUNNING
+[t= 4.06s | MANUAL] head=(  +0.0deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) sy=+0.000 can_cmd=14352
+[t= 6.07s | MANUAL] head=(  -0.2deg, +15.1deg) wz=-0.00 by=(-0.00, -0.01) sy=-0.000 can_cmd=23410

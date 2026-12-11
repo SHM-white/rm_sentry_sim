@@ -1,0 +1,685 @@
+{
+  "best_replay": "replay_damped",
+  "replay": {
+    "replay_s0": {
+      "alignment": {
+        "method": "first actual send monotonic timestamp + sim_wall_ms, then +/-0.15 s wall-time correlation",
+        "first_send_wall_s": 3.303941076010233,
+        "first_send_real_relative_s": 0.0,
+        "coarse_wall_offset_s": 3.303941076010233,
+        "coarse_sim_offset_s": 3.304957911435628,
+        "fine_lag_s": 0.008,
+        "correlation": 0.9645475200823452,
+        "secondary_candidate": -0.3582246429846695,
+        "margin_percent": 137.1391388735401,
+        "secondary_definition": "strongest other local maximum or search boundary, >=0.10 s from main; constrained window only",
+        "at_boundary": false,
+        "real_interval_s": [
+          2.0,
+          19.98999999999962
+        ],
+        "sim_interval_s": [
+          5.3149263450129,
+          23.303713172511657
+        ],
+        "sim_minus_wall_range_s": [
+          -0.00999999999999996,
+          0.004000000007572169
+        ],
+        "time_mapping": "each query interpolates logged wall->sim times; no drift assumed constant",
+        "sent_frames": 2170,
+        "samples": 1800
+      },
+      "yaw_std_deg": {
+        "sim": 1.673380512663104,
+        "real": 1.319622100780882
+      },
+      "yaw_vel_std_dps": {
+        "sim": 37.77415138929854,
+        "real": 31.58539661105745
+      },
+      "ref_rx_rms_deg": {
+        "sim": 0.9157839213004265,
+        "real": 0.938606861746976
+      },
+      "cmd_rx_rms_deg": {
+        "sim": 0.41036109022584316,
+        "real": 0.31658641408352783
+      },
+      "common_target_aligned_ref_rms_deg": {
+        "sim": 0.9154163548455093,
+        "real": 0.938606861746976
+      },
+      "yaw_vel_band_rms_dps": {
+        "sim": {
+          "<1": 0.46273061163719836,
+          "1-2": 10.491747159978729,
+          "2-5": 31.380523253789026,
+          "5-10": 18.07682471272201,
+          ">10": 2.2553943596867385
+        },
+        "real": {
+          "<1": 0.5128920580905304,
+          "1-2": 8.041298771199168,
+          "2-5": 24.452512208597078,
+          "5-10": 16.805803548138087,
+          ">10": 7.235423185734075
+        }
+      },
+      "dominant_freqs_hz": {
+        "sim": [
+          3.833333333333333,
+          5.722222222222222,
+          1.8888888888888888,
+          7.666666666666666,
+          9.555555555555555
+        ],
+        "real": [
+          3.833333333333333,
+          5.722222222222222,
+          1.8888888888888888,
+          9.555555555555555,
+          7.666666666666666
+        ]
+      },
+      "pitch_mean_deg": {
+        "sim": -4.437083172909538,
+        "real": -4.585124740494681
+      },
+      "yaw_peak_to_peak_deg": {
+        "sim": 6.612302797303453,
+        "real": 5.275883009518245
+      },
+      "metric_note": "responses from telemetry; same real [2,20) s; sim errors use actual sent command/associated ref at query wall time; band RMS, not squared energy"
+    },
+    "replay_s1": {
+      "alignment": {
+        "method": "first actual send monotonic timestamp + sim_wall_ms, then +/-0.15 s wall-time correlation",
+        "first_send_wall_s": 3.2936952140007634,
+        "first_send_real_relative_s": 0.0,
+        "coarse_wall_offset_s": 3.2936952140007634,
+        "coarse_sim_offset_s": 3.295869017500702,
+        "fine_lag_s": 0.01,
+        "correlation": 0.9567868542708773,
+        "secondary_candidate": -0.3403038699584008,
+        "margin_percent": 135.56736471026565,
+        "secondary_definition": "strongest other local maximum or search boundary, >=0.10 s from main; constrained window only",
+        "at_boundary": false,
+        "real_interval_s": [
+          2.0,
+          19.98999999999962
+        ],
+        "sim_interval_s": [
+          5.304782295714937,
+          23.29569521400587
+        ],
+        "sim_minus_wall_range_s": [
+          -0.008999999999999939,
+          0.004000000000983661
+        ],
+        "time_mapping": "each query interpolates logged wall->sim times; no drift assumed constant",
+        "sent_frames": 2171,
+        "samples": 1800
+      },
+      "yaw_std_deg": {
+        "sim": 1.857632175255096,
+        "real": 1.319622100780882
+      },
+      "yaw_vel_std_dps": {
+        "sim": 41.30689944880822,
+        "real": 31.58539661105745
+      },
+      "ref_rx_rms_deg": {
+        "sim": 1.081086233439495,
+        "real": 0.938606861746976
+      },
+      "cmd_rx_rms_deg": {
+        "sim": 0.7601925641860098,
+        "real": 0.31658641408352783
+      },
+      "common_target_aligned_ref_rms_deg": {
+        "sim": 1.078308974873033,
+        "real": 0.938606861746976
+      },
+      "yaw_vel_band_rms_dps": {
+        "sim": {
+          "<1": 1.2894871588294532,
+          "1-2": 11.003922523522638,
+          "2-5": 33.45101334895815,
+          "5-10": 21.371936407609684,
+          ">10": 2.789425416530974
+        },
+        "real": {
+          "<1": 0.5128920580905304,
+          "1-2": 8.041298771199168,
+          "2-5": 24.452512208597078,
+          "5-10": 16.805803548138087,
+          ">10": 7.235423185734075
+        }
+      },
+      "dominant_freqs_hz": {
+        "sim": [
+          3.833333333333333,
+          5.722222222222222,
+          1.8888888888888888,
+          9.555555555555555,
+          7.666666666666666
+        ],
+        "real": [
+          3.833333333333333,
+          5.722222222222222,
+          1.8888888888888888,
+          9.555555555555555,
+          7.666666666666666
+        ]
+      },
+      "pitch_mean_deg": {
+        "sim": -4.532063287364328,
+        "real": -4.585124740494681
+      },
+      "yaw_peak_to_peak_deg": {
+        "sim": 10.199625045588792,
+        "real": 5.275883009518245
+      },
+      "metric_note": "responses from telemetry; same real [2,20) s; sim errors use actual sent command/associated ref at query wall time; band RMS, not squared energy"
+    },
+    "replay_s2": {
+      "alignment": {
+        "method": "first actual send monotonic timestamp + sim_wall_ms, then +/-0.15 s wall-time correlation",
+        "first_send_wall_s": 3.3404284179850947,
+        "first_send_real_relative_s": 0.0,
+        "coarse_wall_offset_s": 3.3404284179850947,
+        "coarse_sim_offset_s": 3.3424488699890964,
+        "fine_lag_s": 0.015,
+        "correlation": 0.8703718583214125,
+        "secondary_candidate": -0.2880439312129441,
+        "margin_percent": 133.09435254127607,
+        "secondary_definition": "strongest other local maximum or search boundary, >=0.10 s from main; constrained window only",
+        "at_boundary": false,
+        "real_interval_s": [
+          2.0,
+          19.98999999999962
+        ],
+        "sim_interval_s": [
+          5.358035522481492,
+          23.346785522486442
+        ],
+        "sim_minus_wall_range_s": [
+          -0.012000000002741373,
+          0.0039999999999500435
+        ],
+        "time_mapping": "each query interpolates logged wall->sim times; no drift assumed constant",
+        "sent_frames": 2166,
+        "samples": 1800
+      },
+      "yaw_std_deg": {
+        "sim": 2.638655440027992,
+        "real": 1.319622100780882
+      },
+      "yaw_vel_std_dps": {
+        "sim": 59.85834526297747,
+        "real": 31.58539661105745
+      },
+      "ref_rx_rms_deg": {
+        "sim": 1.7646257512757584,
+        "real": 0.938606861746976
+      },
+      "cmd_rx_rms_deg": {
+        "sim": 1.6659947011787755,
+        "real": 0.31658641408352783
+      },
+      "common_target_aligned_ref_rms_deg": {
+        "sim": 1.8040368731202958,
+        "real": 0.938606861746976
+      },
+      "yaw_vel_band_rms_dps": {
+        "sim": {
+          "<1": 2.7085346121290907,
+          "1-2": 13.345333883703322,
+          "2-5": 46.336636981541986,
+          "5-10": 35.1120846233907,
+          ">10": 4.200593773484999
+        },
+        "real": {
+          "<1": 0.5128920580905304,
+          "1-2": 8.041298771199168,
+          "2-5": 24.452512208597078,
+          "5-10": 16.805803548138087,
+          ">10": 7.235423185734075
+        }
+      },
+      "dominant_freqs_hz": {
+        "sim": [
+          3.833333333333333,
+          5.722222222222222,
+          1.8888888888888888,
+          7.611111111111111,
+          3.6111111111111107
+        ],
+        "real": [
+          3.833333333333333,
+          5.722222222222222,
+          1.8888888888888888,
+          9.555555555555555,
+          7.666666666666666
+        ]
+      },
+      "pitch_mean_deg": {
+        "sim": -4.213959257116341,
+        "real": -4.585124740494681
+      },
+      "yaw_peak_to_peak_deg": {
+        "sim": 11.73544832198894,
+        "real": 5.275883009518245
+      },
+      "metric_note": "responses from telemetry; same real [2,20) s; sim errors use actual sent command/associated ref at query wall time; band RMS, not squared energy"
+    },
+    "replay_damped": {
+      "alignment": {
+        "method": "first actual send monotonic timestamp + sim_wall_ms, then +/-0.15 s wall-time correlation",
+        "first_send_wall_s": 3.2904104710032698,
+        "first_send_real_relative_s": 0.0,
+        "coarse_wall_offset_s": 3.2904104710032698,
+        "coarse_sim_offset_s": 3.292350785005198,
+        "fine_lag_s": 0.011,
+        "correlation": 0.9656536686247433,
+        "secondary_candidate": -0.31845465804107737,
+        "margin_percent": 132.97814406842272,
+        "secondary_definition": "strongest other local maximum or search boundary, >=0.10 s from main; constrained window only",
+        "at_boundary": false,
+        "real_interval_s": [
+          2.0,
+          19.98999999999962
+        ],
+        "sim_interval_s": [
+          5.303150336431012,
+          23.29341047100837
+        ],
+        "sim_minus_wall_range_s": [
+          -0.015999999999999952,
+          0.004000000002218229
+        ],
+        "time_mapping": "each query interpolates logged wall->sim times; no drift assumed constant",
+        "sent_frames": 2171,
+        "samples": 1800
+      },
+      "yaw_std_deg": {
+        "sim": 1.2921141305157775,
+        "real": 1.319622100780882
+      },
+      "yaw_vel_std_dps": {
+        "sim": 28.215055592905035,
+        "real": 31.58539661105745
+      },
+      "ref_rx_rms_deg": {
+        "sim": 1.0793589910912,
+        "real": 0.938606861746976
+      },
+      "cmd_rx_rms_deg": {
+        "sim": 0.5498657128843838,
+        "real": 0.31658641408352783
+      },
+      "common_target_aligned_ref_rms_deg": {
+        "sim": 1.0524927857926893,
+        "real": 0.938606861746976
+      },
+      "yaw_vel_band_rms_dps": {
+        "sim": {
+          "<1": 0.5428699901511461,
+          "1-2": 9.102076600700778,
+          "2-5": 22.33790007711367,
+          "5-10": 14.501410974343303,
+          ">10": 1.9168087378690013
+        },
+        "real": {
+          "<1": 0.5128920580905304,
+          "1-2": 8.041298771199168,
+          "2-5": 24.452512208597078,
+          "5-10": 16.805803548138087,
+          ">10": 7.235423185734075
+        }
+      },
+      "dominant_freqs_hz": {
+        "sim": [
+          3.833333333333333,
+          5.722222222222222,
+          1.8888888888888888,
+          9.555555555555555,
+          7.666666666666666
+        ],
+        "real": [
+          3.833333333333333,
+          5.722222222222222,
+          1.8888888888888888,
+          9.555555555555555,
+          7.666666666666666
+        ]
+      },
+      "pitch_mean_deg": {
+        "sim": -4.332506143845428,
+        "real": -4.585124740494681
+      },
+      "yaw_peak_to_peak_deg": {
+        "sim": 5.4316210297465615,
+        "real": 5.275883009518245
+      },
+      "metric_note": "responses from telemetry; same real [2,20) s; sim errors use actual sent command/associated ref at query wall time; band RMS, not squared energy"
+    }
+  },
+  "sway": {
+    "sway_a0.15_f0.5_s0": {
+      "sustained_by_threshold": false,
+      "longest_env_above_005_s": 0.21000000000025665,
+      "last_env_above_005_after_stop_s": 0.2149999999968344,
+      "decay_tau_s": null,
+      "decay_fit_r2": null,
+      "tail_peak_2_20_hz": 3.25,
+      "active_peak_2_20_hz": 2.435897435897436,
+      "tail_peak_02_20_hz": 0.25,
+      "phase_big_vs_rc_deg": -17.62709851476728,
+      "phase_reference": "scenario rc_yaw_norm; emulator and firmware sign conversions included",
+      "tail_zero_crossings": 151,
+      "tail_max_speed_rad_s": 0.07045136890179725,
+      "final_2s_speed_rms": 0.000707709051373812
+    },
+    "sway_a0.15_f0.5_s1": {
+      "sustained_by_threshold": false,
+      "longest_env_above_005_s": 0.21500000000026276,
+      "last_env_above_005_after_stop_s": 0.2199999999968405,
+      "decay_tau_s": null,
+      "decay_fit_r2": null,
+      "tail_peak_2_20_hz": 2.125,
+      "active_peak_2_20_hz": 2.5641025641025643,
+      "tail_peak_02_20_hz": 0.375,
+      "phase_big_vs_rc_deg": -21.695429276789337,
+      "phase_reference": "scenario rc_yaw_norm; emulator and firmware sign conversions included",
+      "tail_zero_crossings": 28,
+      "tail_max_speed_rad_s": 0.07686532971643398,
+      "final_2s_speed_rms": 0.0038072275622376734
+    },
+    "sway_a0.15_f0.5_s2": {
+      "sustained_by_threshold": false,
+      "longest_env_above_005_s": 0.8000000000009777,
+      "last_env_above_005_after_stop_s": 0.8049999999975554,
+      "decay_tau_s": 0.6034322514874437,
+      "decay_fit_r2": 0.9631725217512213,
+      "tail_peak_2_20_hz": 4.125,
+      "active_peak_2_20_hz": 2.5641025641025643,
+      "tail_peak_02_20_hz": 0.625,
+      "phase_big_vs_rc_deg": -25.636966116797705,
+      "phase_reference": "scenario rc_yaw_norm; emulator and firmware sign conversions included",
+      "tail_zero_crossings": 125,
+      "tail_max_speed_rad_s": 0.14423955147702958,
+      "final_2s_speed_rms": 0.00021412575801677805
+    },
+    "sway_a0.2_f1.0_s0": {
+      "sustained_by_threshold": false,
+      "longest_env_above_005_s": 0.35500000000043386,
+      "last_env_above_005_after_stop_s": 0.3599999999970116,
+      "decay_tau_s": null,
+      "decay_fit_r2": null,
+      "tail_peak_2_20_hz": 6.125,
+      "active_peak_2_20_hz": 2.948717948717949,
+      "tail_peak_02_20_hz": 0.375,
+      "phase_big_vs_rc_deg": -48.27869177813613,
+      "phase_reference": "scenario rc_yaw_norm; emulator and firmware sign conversions included",
+      "tail_zero_crossings": 185,
+      "tail_max_speed_rad_s": 0.4051929609623741,
+      "final_2s_speed_rms": 0.00042246052674824457
+    },
+    "sway_a0.2_f1.0_s1": {
+      "sustained_by_threshold": false,
+      "longest_env_above_005_s": 0.39000000000047663,
+      "last_env_above_005_after_stop_s": 0.3949999999970544,
+      "decay_tau_s": null,
+      "decay_fit_r2": null,
+      "tail_peak_2_20_hz": 2.375,
+      "active_peak_2_20_hz": 2.948717948717949,
+      "tail_peak_02_20_hz": 0.5,
+      "phase_big_vs_rc_deg": -51.6981665873364,
+      "phase_reference": "scenario rc_yaw_norm; emulator and firmware sign conversions included",
+      "tail_zero_crossings": 69,
+      "tail_max_speed_rad_s": 0.3944818644935413,
+      "final_2s_speed_rms": 0.00010383623414669512
+    },
+    "sway_a0.2_f1.0_s2": {
+      "sustained_by_threshold": false,
+      "longest_env_above_005_s": 0.4200000000005133,
+      "last_env_above_005_after_stop_s": 6.190000000004137,
+      "decay_tau_s": null,
+      "decay_fit_r2": null,
+      "tail_peak_2_20_hz": 4.0,
+      "active_peak_2_20_hz": 2.948717948717949,
+      "tail_peak_02_20_hz": 0.25,
+      "phase_big_vs_rc_deg": -54.650890936633566,
+      "phase_reference": "scenario rc_yaw_norm; emulator and firmware sign conversions included",
+      "tail_zero_crossings": 37,
+      "tail_max_speed_rad_s": 0.38280702013644335,
+      "final_2s_speed_rms": 0.004412541476572955
+    },
+    "sway_big_friction_only": {
+      "sustained_by_threshold": false,
+      "longest_env_above_005_s": 0.39000000000047663,
+      "last_env_above_005_after_stop_s": 0.3949999999970544,
+      "decay_tau_s": null,
+      "decay_fit_r2": null,
+      "tail_peak_2_20_hz": 2.0,
+      "active_peak_2_20_hz": 2.948717948717949,
+      "tail_peak_02_20_hz": 0.5,
+      "phase_big_vs_rc_deg": -55.427243024768465,
+      "phase_reference": "scenario rc_yaw_norm; emulator and firmware sign conversions included",
+      "tail_zero_crossings": 344,
+      "tail_max_speed_rad_s": 0.39202790002765403,
+      "final_2s_speed_rms": 3.761592318526997e-05
+    },
+    "sway_big_lag_only": {
+      "sustained_by_threshold": true,
+      "longest_env_above_005_s": 2.9600000000036175,
+      "last_env_above_005_after_stop_s": 2.9650000000001953,
+      "decay_tau_s": 1.441824467010399,
+      "decay_fit_r2": 0.979119985634068,
+      "tail_peak_2_20_hz": 2.0,
+      "active_peak_2_20_hz": 2.0512820512820515,
+      "tail_peak_02_20_hz": 2.0,
+      "phase_big_vs_rc_deg": -34.14191978090194,
+      "phase_reference": "scenario rc_yaw_norm; emulator and firmware sign conversions included",
+      "tail_zero_crossings": 41,
+      "tail_max_speed_rad_s": 0.41533187281369605,
+      "final_2s_speed_rms": 0.00017745849041754706
+    }
+  },
+  "hold": {
+    "hold_s1_seed123": {
+      "reproduced": false,
+      "rc_yaw_norm_always_zero": true,
+      "drift_segment": null,
+      "monotonic_abs_q_rise_rad": 0.01711326678878606,
+      "drift_definition": "0.5 s mean |q| increasing, <=0.002 rad step tolerance; exclude t<6 s",
+      "pursuit": false,
+      "pursuit_intervals": [],
+      "growth_first_time": null,
+      "stop_time": null,
+      "q_min_rad": -0.0002905065678952013,
+      "q_max_rad": 0.0175754083513872,
+      "max_big_speed_rad_s": 0.023398459358319548,
+      "mean_big_speed_rad_s": 0.00020687636040416695,
+      "end_big_displacement_rad": 0.011184485287962773,
+      "max_big_displacement_rad": 0.01705464619188289
+    },
+    "hold_s1_seed456": {
+      "reproduced": false,
+      "rc_yaw_norm_always_zero": true,
+      "drift_segment": null,
+      "monotonic_abs_q_rise_rad": 0.01704168068547262,
+      "drift_definition": "0.5 s mean |q| increasing, <=0.002 rad step tolerance; exclude t<6 s",
+      "pursuit": false,
+      "pursuit_intervals": [],
+      "growth_first_time": null,
+      "stop_time": null,
+      "q_min_rad": -0.021544404231301256,
+      "q_max_rad": -8.738199302990095e-05,
+      "max_big_speed_rad_s": 0.03137387944867941,
+      "mean_big_speed_rad_s": 1.7915601487321746e-05,
+      "end_big_displacement_rad": 0.000988709231891414,
+      "max_big_displacement_rad": 0.016356189002133023
+    },
+    "hold_s1_seed789": {
+      "reproduced": false,
+      "rc_yaw_norm_always_zero": true,
+      "drift_segment": null,
+      "monotonic_abs_q_rise_rad": 0.01580469849268713,
+      "drift_definition": "0.5 s mean |q| increasing, <=0.002 rad step tolerance; exclude t<6 s",
+      "pursuit": false,
+      "pursuit_intervals": [],
+      "growth_first_time": null,
+      "stop_time": null,
+      "q_min_rad": -0.016030346727911513,
+      "q_max_rad": 0.01525647520482271,
+      "max_big_speed_rad_s": 0.02158142362423629,
+      "mean_big_speed_rad_s": 0.00011520668842442198,
+      "end_big_displacement_rad": 0.006208056296112994,
+      "max_big_displacement_rad": 0.019217877483401348
+    },
+    "hold_s2_seed123": {
+      "reproduced": false,
+      "rc_yaw_norm_always_zero": true,
+      "drift_segment": null,
+      "monotonic_abs_q_rise_rad": 0.02266967721575606,
+      "drift_definition": "0.5 s mean |q| increasing, <=0.002 rad step tolerance; exclude t<6 s",
+      "pursuit": false,
+      "pursuit_intervals": [],
+      "growth_first_time": null,
+      "stop_time": null,
+      "q_min_rad": -0.02769548483490516,
+      "q_max_rad": 0.03963464559090381,
+      "max_big_speed_rad_s": 0.05814003487716247,
+      "mean_big_speed_rad_s": -0.0046320651470179745,
+      "end_big_displacement_rad": -0.2501377261740462,
+      "max_big_displacement_rad": 0.2501377261740462
+    },
+    "hold_s2_seed456": {
+      "reproduced": false,
+      "rc_yaw_norm_always_zero": true,
+      "drift_segment": null,
+      "monotonic_abs_q_rise_rad": 0.027712863879320516,
+      "drift_definition": "0.5 s mean |q| increasing, <=0.002 rad step tolerance; exclude t<6 s",
+      "pursuit": false,
+      "pursuit_intervals": [],
+      "growth_first_time": null,
+      "stop_time": null,
+      "q_min_rad": -0.04878036820869071,
+      "q_max_rad": 0.02516781616896082,
+      "max_big_speed_rad_s": 0.06892761530133337,
+      "mean_big_speed_rad_s": -0.00402836653771363,
+      "end_big_displacement_rad": -0.21747953061723346,
+      "max_big_displacement_rad": 0.2680934249846034
+    },
+    "hold_s2_seed789": {
+      "reproduced": false,
+      "rc_yaw_norm_always_zero": true,
+      "drift_segment": null,
+      "monotonic_abs_q_rise_rad": 0.03074931306779571,
+      "drift_definition": "0.5 s mean |q| increasing, <=0.002 rad step tolerance; exclude t<6 s",
+      "pursuit": false,
+      "pursuit_intervals": [],
+      "growth_first_time": null,
+      "stop_time": null,
+      "q_min_rad": -0.03164933156508509,
+      "q_max_rad": 0.03094411831526991,
+      "max_big_speed_rad_s": 0.057274709836466084,
+      "mean_big_speed_rad_s": -0.0033441996855074966,
+      "end_big_displacement_rad": -0.18063000111647437,
+      "max_big_displacement_rad": 0.18063000111647437
+    },
+    "hold_head_drift_neg": {
+      "reproduced": false,
+      "rc_yaw_norm_always_zero": true,
+      "drift_segment": null,
+      "monotonic_abs_q_rise_rad": 0.013755350700133801,
+      "drift_definition": "0.5 s mean |q| increasing, <=0.002 rad step tolerance; exclude t<6 s",
+      "pursuit": false,
+      "pursuit_intervals": [],
+      "growth_first_time": null,
+      "stop_time": null,
+      "q_min_rad": 0.008628480831088336,
+      "q_max_rad": 0.02509330665556479,
+      "max_big_speed_rad_s": 0.03362056527757273,
+      "mean_big_speed_rad_s": 0.00965767783834671,
+      "end_big_displacement_rad": 0.5214618311443728,
+      "max_big_displacement_rad": 0.5214618311443728
+    },
+    "hold_big_stiction_1nm": {
+      "reproduced": false,
+      "rc_yaw_norm_always_zero": true,
+      "drift_segment": null,
+      "monotonic_abs_q_rise_rad": 0.009172623263531122,
+      "drift_definition": "0.5 s mean |q| increasing, <=0.002 rad step tolerance; exclude t<6 s",
+      "pursuit": false,
+      "pursuit_intervals": [],
+      "growth_first_time": null,
+      "stop_time": null,
+      "q_min_rad": -0.013092172978626068,
+      "q_max_rad": -0.003040746481829753,
+      "max_big_speed_rad_s": 0.0006334994939023491,
+      "mean_big_speed_rad_s": -1.0395445662297057e-05,
+      "end_big_displacement_rad": -0.0005616086238757606,
+      "max_big_displacement_rad": 0.000562002322622654
+    },
+    "hold_big_can_10ms": {
+      "reproduced": false,
+      "rc_yaw_norm_always_zero": true,
+      "drift_segment": null,
+      "monotonic_abs_q_rise_rad": 0.01618321203201996,
+      "drift_definition": "0.5 s mean |q| increasing, <=0.002 rad step tolerance; exclude t<6 s",
+      "pursuit": false,
+      "pursuit_intervals": [],
+      "growth_first_time": null,
+      "stop_time": null,
+      "q_min_rad": -0.0038161287287263278,
+      "q_max_rad": 0.017207491460719624,
+      "max_big_speed_rad_s": 0.026755691119710132,
+      "mean_big_speed_rad_s": -0.00022495868619843532,
+      "end_big_displacement_rad": -0.012143538782147129,
+      "max_big_displacement_rad": 0.032245949505466706
+    }
+  },
+  "p0": {
+    "p0": {
+      "samples": 1600,
+      "small_yaw_mean": 0.0031940234897286845,
+      "big_yaw_speed_std": 0.0017110399915085824
+    },
+    "c1": {
+      "samples": 8000,
+      "small_yaw_mean": -0.0042128204316709975,
+      "big_yaw_speed_std": 0.0005388020608866607
+    }
+  },
+  "attempted_runs": 24,
+  "finished_runs": 24,
+  "invalid_runs": [
+    {
+      "event": "start",
+      "number": 20,
+      "command": "/home/shm-white/rm_sentry_sim/.venv/bin/python sim/run_hil.py --headless --no-panel --no-tty-keys --duration 60 --log-csv analysis/repro/out/hold_head_drift_pos.csv --start-mode manual --realism analysis/repro/configs/head_drift_pos.yaml --realism-scale 1 --scenario manual_hold",
+      "name": "hold_head_drift_pos",
+      "duration": 60,
+      "scenario": "manual_hold",
+      "config": "analysis/repro/configs/head_drift_pos.yaml"
+    }
+  ],
+  "best_sway": "sway_big_lag_only",
+  "best_hold": "hold_s2_seed789",
+  "invalid_details": [
+    {
+      "event": "finish",
+      "name": "hold_head_drift_pos",
+      "exit_code": 143,
+      "wall_s": null,
+      "samples": 10287,
+      "final_t": 51.43499999997083,
+      "residual": [],
+      "invalid_reason": "Runner session terminated by SIGTERM; source unknown; run shorter than requested 60 s. No remaining HIL/Zephyr processes."
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+[
+  {
+    "name": "sway_a0.15_f0.5_s0",
+    "duration": 24,
+    "scenario": "manual_sway",
+    "amp": 0.15,
+    "hz": 0.5
+  },
+  {
+    "name": "sway_a0.15_f0.5_s1",
+    "duration": 24,
+    "scenario": "manual_sway",
+    "amp": 0.15,
+    "hz": 0.5,
+    "config": "configs/realism.yaml",
+    "scale": 1
+  },
+  {
+    "name": "sway_a0.15_f0.5_s2",
+    "duration": 24,
+    "scenario": "manual_sway",
+    "amp": 0.15,
+    "hz": 0.5,
+    "config": "configs/realism.yaml",
+    "scale": 2
+  },
+  {
+    "name": "sway_a0.2_f1.0_s0",
+    "duration": 24,
+    "scenario": "manual_sway",
+    "amp": 0.2,
+    "hz": 1.0
+  },
+  {
+    "name": "sway_a0.2_f1.0_s1",
+    "duration": 24,
+    "scenario": "manual_sway",
+    "amp": 0.2,
+    "hz": 1.0,
+    "config": "configs/realism.yaml",
+    "scale": 1
+  },
+  {
+    "name": "sway_a0.2_f1.0_s2",
+    "duration": 24,
+    "scenario": "manual_sway",
+    "amp": 0.2,
+    "hz": 1.0,
+    "config": "configs/realism.yaml",
+    "scale": 2
+  }
+]

@@ -1,0 +1,6 @@
+[
+ {"name":"p0_manual_s1","duration":8,"config":"configs/realism.yaml","scale":1},
+ {"name":"replay_s0","duration":25,"mode":"nav","replay":true},
+ {"name":"replay_s1","duration":25,"mode":"nav","replay":true,"config":"configs/realism.yaml","scale":1},
+ {"name":"replay_s2","duration":25,"mode":"nav","replay":true,"config":"configs/realism.yaml","scale":2}
+]

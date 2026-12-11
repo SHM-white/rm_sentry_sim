@@ -1,0 +1,26 @@
+[
+  {
+    "name": "hold_head_drift_pos",
+    "duration": 60,
+    "scenario": "manual_hold",
+    "config": "analysis/repro/configs/head_drift_pos.yaml"
+  },
+  {
+    "name": "hold_head_drift_neg",
+    "duration": 60,
+    "scenario": "manual_hold",
+    "config": "analysis/repro/configs/head_drift_neg.yaml"
+  },
+  {
+    "name": "hold_big_stiction_1nm",
+    "duration": 60,
+    "scenario": "manual_hold",
+    "config": "analysis/repro/configs/big_stiction_1nm.yaml"
+  },
+  {
+    "name": "hold_big_can_10ms",
+    "duration": 60,
+    "scenario": "manual_hold",
+    "config": "analysis/repro/configs/big_can_10ms.yaml"
+  }
+]

@@ -1,0 +1,91 @@
+{
+  "alignment": {
+    "method": "first actual send monotonic timestamp + sim_wall_ms, then +/-0.15 s wall-time correlation",
+    "first_send_wall_s": 3.2904104710032698,
+    "first_send_real_relative_s": 0.0,
+    "coarse_wall_offset_s": 3.2904104710032698,
+    "coarse_sim_offset_s": 3.292350785005198,
+    "fine_lag_s": 0.011,
+    "correlation": 0.9656536686247433,
+    "secondary_candidate": -0.31845465804107737,
+    "margin_percent": 132.97814406842272,
+    "secondary_definition": "strongest other local maximum or search boundary, >=0.10 s from main; constrained window only",
+    "at_boundary": false,
+    "real_interval_s": [
+      2.0,
+      19.98999999999962
+    ],
+    "sim_interval_s": [
+      5.303150336431012,
+      23.29341047100837
+    ],
+    "sim_minus_wall_range_s": [
+      -0.015999999999999952,
+      0.004000000002218229
+    ],
+    "time_mapping": "each query interpolates logged wall->sim times; no drift assumed constant",
+    "sent_frames": 2171,
+    "samples": 1800
+  },
+  "yaw_std_deg": {
+    "sim": 1.2921141305157775,
+    "real": 1.319622100780882
+  },
+  "yaw_vel_std_dps": {
+    "sim": 28.215055592905035,
+    "real": 31.58539661105745
+  },
+  "ref_rx_rms_deg": {
+    "sim": 1.0793589910912,
+    "real": 0.938606861746976
+  },
+  "cmd_rx_rms_deg": {
+    "sim": 0.5498657128843838,
+    "real": 0.31658641408352783
+  },
+  "common_target_aligned_ref_rms_deg": {
+    "sim": 1.0524927857926893,
+    "real": 0.938606861746976
+  },
+  "yaw_vel_band_rms_dps": {
+    "sim": {
+      "<1": 0.5428699901511461,
+      "1-2": 9.102076600700778,
+      "2-5": 22.33790007711367,
+      "5-10": 14.501410974343303,
+      ">10": 1.9168087378690013
+    },
+    "real": {
+      "<1": 0.5128920580905304,
+      "1-2": 8.041298771199168,
+      "2-5": 24.452512208597078,
+      "5-10": 16.805803548138087,
+      ">10": 7.235423185734075
+    }
+  },
+  "dominant_freqs_hz": {
+    "sim": [
+      3.833333333333333,
+      5.722222222222222,
+      1.8888888888888888,
+      9.555555555555555,
+      7.666666666666666
+    ],
+    "real": [
+      3.833333333333333,
+      5.722222222222222,
+      1.8888888888888888,
+      9.555555555555555,
+      7.666666666666666
+    ]
+  },
+  "pitch_mean_deg": {
+    "sim": -4.332506143845428,
+    "real": -4.585124740494681
+  },
+  "yaw_peak_to_peak_deg": {
+    "sim": 5.4316210297465615,
+    "real": 5.275883009518245
+  },
+  "metric_note": "responses from telemetry; same real [2,20) s; sim errors use actual sent command/associated ref at query wall time; band RMS, not squared energy"
+}

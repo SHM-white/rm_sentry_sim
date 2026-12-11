@@ -1,0 +1,20 @@
+==============================================================================================
+[HIL] Real Zephyr Dual-Board Firmware Launched (worktree @ 0793a43+worktree):
+  Gimbal ELF : /home/shm-white/rm_sentry_sim/build_fw/sentry_gimbal/zephyr/zephyr.exe
+  Chassis ELF: /home/shm-white/rm_sentry_sim/build_fw/sentry_chassis/zephyr/zephyr.exe
+  Note: Holding Safe for 2.6s while onboard BMI088 PlanarYawIntegrator calibrates...
+==============================================================================================
+[t= 0.03s | SAFE] head=(  -0.0deg,  +0.0deg) wz=+0.00 by=(+0.00, +0.00) sy=+0.000 can_cmd=117
+[t= 2.05s | SAFE] head=(  +0.0deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) sy=+0.000 can_cmd=6153
+[HIL | worktree @ 0793a43+worktree] Mode=NAV+AUTOAIM (target=manual) | Manual(vx=+0.0, vy=+0.0, yaw=+0.0, pitch=+0.0, spin=False, fire=False) | VisionDelay=10ms | RUNNING
+[HIL | worktree @ 0793a43+worktree] Mode=MANUAL (target=manual) | Manual(vx=+0.0, vy=+0.0, yaw=+0.0, pitch=+0.0, spin=False, fire=False) | VisionDelay=10ms | RUNNING
+[t= 4.06s | MANUAL] head=(  +0.0deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) sy=+0.000 can_cmd=14357
+[t= 6.07s | MANUAL] head=(  -0.0deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) sy=-0.000 can_cmd=23414
+[t= 8.09s | MANUAL] head=(  +1.7deg, +15.1deg) wz=-0.00 by=(+0.00, -0.01) sy=+0.026 can_cmd=32480
+[t=10.10s | MANUAL] head=(  +3.9deg, +15.1deg) wz=-0.00 by=(+0.05, -0.01) sy=+0.022 can_cmd=41534
+[t=12.11s | MANUAL] head=(  +6.5deg, +15.1deg) wz=-0.00 by=(+0.09, -0.00) sy=+0.026 can_cmd=50591
+[t=14.12s | MANUAL] head=(  +8.4deg, +15.1deg) wz=-0.00 by=(+0.12, -0.00) sy=+0.029 can_cmd=59646
+[t=16.14s | MANUAL] head=( +10.1deg, +15.1deg) wz=+0.00 by=(+0.15, +0.00) sy=+0.028 can_cmd=68714
+[t=18.15s | MANUAL] head=(  +9.6deg, +15.1deg) wz=+0.00 by=(+0.18, +0.00) sy=-0.008 can_cmd=77768
+[t=20.16s | MANUAL] head=(  +9.6deg, +15.1deg) wz=+0.00 by=(+0.18, +0.00) sy=-0.008 can_cmd=86484
+[t=22.18s | MANUAL] head=(  +9.6deg, +15.1deg) wz=+0.00 by=(+0.17, +0.00) sy=-0.001 can_cmd=94963
