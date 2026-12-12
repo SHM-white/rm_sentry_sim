@@ -2,8 +2,8 @@
 # 机理：云台板 planar yaw 积分器把该零偏积进世界航向估计，静止锁存 reference_rate=carrier
 # 漏进手动世界角目标，小 Yaw 物理跟随漂移；allocator 中心项 f(delta) 把 delta 变成大 Yaw
 # 世界速度，形成 指令 + 2.2*delta 的叠加并随 delta 增大而加速。
-# 实验：manual 42s 后 delta 以约 0.017 rad/s 左漂，大 Yaw 世界速度 0.1->2.0 rad/s，
-# 66-72s 减速停止后循环；nav 下 delta 0.0017 rad/s 而大 Yaw ~0；cruise 0.60+bug。
+# 时序：run_hil 默认同步植物/双板仿真时钟；GUI 负载不改变采样时间。
+# GUI/headless 首轮限位与恢复数据见 analysis/fidelity/GUI_TIMING_CALIBRATION.md。
 # 注意：ramp 是"上电温漂"的等效斜率，不是实车实测值；实车量级待视频/日志标定。
 enabled: true
 scale: 1.0

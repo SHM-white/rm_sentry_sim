@@ -34,6 +34,10 @@ WHEEL_GEAR_RATIO = 3591.0 / 187.0
 SMALL_YAW_ZERO_TICKS = 5670
 SMALL_YAW_CENTER_RAD = 0.35
 SMALL_YAW_DIR = 1.0
+SMALL_YAW_MIN_REL = (5770 - SMALL_YAW_ZERO_TICKS) * TWO_PI / 8192 - SMALL_YAW_CENTER_RAD
+SMALL_YAW_MAX_REL = (7340 - SMALL_YAW_ZERO_TICKS) * TWO_PI / 8192 - SMALL_YAW_CENTER_RAD
+SMALL_YAW_USABLE_MIN_REL = SMALL_YAW_MIN_REL + 0.03 + 0.012
+SMALL_YAW_USABLE_MAX_REL = SMALL_YAW_MAX_REL - 0.03 - 0.012
 
 PITCH_HORIZ_RAD = 3.00
 PITCH_DIR = -1.0
@@ -215,6 +219,8 @@ class CanImuHwBridge:
 
         self.can_rx_count = 0
         self.can_tx_count = 0
+        self._feedback_transmit = True
+        self.carrier_gyro_z_rad_s = 0.0
         # Until the first successful send, initialize observations to physical
         # sensor coordinates. Thereafter hold the last transmitted wire value.
         self.head_yaw_est_rad = _quat_yaw(data.sensordata[self.s_head_quat[0]:self.s_head_quat[1]])
@@ -573,6 +579,8 @@ class CanImuHwBridge:
                 cfg = self.realism.big_yaw
             if cfg is not None and self._realism_drop(cfg.drop_prob):
                 return False
+        if not self._feedback_transmit:
+            return False
         self.tx_seq += 1
         pkt = struct.pack("<BBBBI8sI", board_id, bus_id, len(payload), 0, can_id, payload.ljust(8, b"\x00"), self.tx_seq)
         try:
@@ -731,7 +739,10 @@ class CanImuHwBridge:
             self.big_yaw_last_trq = 0.0
             self.data.ctrl[self.act_by] = 0.0
 
-    def publish_feedback_500hz(self) -> None:
+    def publish_feedback_500hz(self, transmit: bool = True) -> None:
+        # Acquisition, noise and sensor pipeline time always advance. A late
+        # plant step must not replay historical samples into wall-clock firmware.
+        self._feedback_transmit = transmit
         rng = self.rng if self.realism is None else self.realism_rng
         noise_scale = self.noise_scale if self.realism is None else self.noise_scale * self.realism.scale
         # Gimbal CAN1: small_yaw (0x20B) + shooter dummy (0x201, 0x202, 0x204)
@@ -866,11 +877,15 @@ class CanImuHwBridge:
             cg = self._realism_quantize(cg, self._imu_states["carrier"]["config"].gyro_lsb_rad_s)
             bg = self._realism_quantize(bg, self._imu_states["chassis"]["config"].gyro_lsb_rad_s)
             for send, acc, gyro, port in ((carrier_send, ca, cg, 15030), (chassis_send, ba, bg, 15031)):
-                if send:
+                if send and transmit:
                     try:
                         self.sock.sendto(struct.pack("<7f", float(acc[0]), float(acc[1]), float(acc[2]), float(gyro[0]), float(gyro[1]), float(gyro[2]), 35.0), ("127.0.0.1", port))
+                        if port == 15030:
+                            self.carrier_gyro_z_rad_s = float(gyro[2])
                     except OSError:
                         pass
+            return
+        if not transmit:
             return
         try:
             self.sock.sendto(struct.pack("<7f", float(ca[0]), float(ca[1]), float(ca[2]), float(cg[0]), float(cg[1]), float(cg[2]), 35.0), ("127.0.0.1", 15030))

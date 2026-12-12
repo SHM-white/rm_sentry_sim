@@ -1,0 +1,187 @@
+[HIL] preset=all start_mode=manual realism=/home/shm-white/rm_sentry_sim/configs/fidelity/repro_all.yaml
+==============================================================================================
+[HIL] Real Zephyr Dual-Board Firmware Launched (worktree @ 031b740+worktree):
+  Gimbal ELF : /home/shm-white/rm_sentry_sim/build_fw/sentry_gimbal/zephyr/zephyr.exe
+  Chassis ELF: /home/shm-white/rm_sentry_sim/build_fw/sentry_chassis/zephyr/zephyr.exe
+  Note: Holding Safe for 2.6s while onboard BMI088 PlanarYawIntegrator calibrates...
+==============================================================================================
+WARNING: Using a test - not safe - entropy source
+WARNING: Using a test - not safe - entropy source
+uart connected to pseudotty: /dev/pts/17
+uart connected to pseudotty: /dev/pts/18
+sim_uart_ib connected to the serial port: /tmp/rm_sentry_ib_c
+sim_uart_ib connected to the serial port: /tmp/rm_sentry_ib_g
+sim_uart_nav connected to the serial port: /tmp/rm_sentry_nav
+sim_uart_ref connected to the serial port: /tmp/rm_sentry_ref
+sim_uart_rc connected to the serial port: /tmp/rm_sentry_rc
+sim_uart_vision connected to the serial port: /tmp/rm_sentry_mcu
+[00:00:00.000,000] [0m<inf> rm_sentry_hil_can: sim_can(sim_can1) ready: board=1 bus=1 tx_port=15000 rx_port=15021[0m
+[00:00:00.000,000] [0m<inf> rm_sentry_hil_can: sim_can(sim_can2) ready: board=1 bus=2 tx_port=15000 rx_port=15022[0m
+[00:00:00.000,000] [0m<inf> rm_sentry_hil_can: sim_can(sim_can3) ready: board=1 bus=3 tx_port=15000 rx_port=15023[0m
+[00:00:00.000,000] [0m<inf> rm_sentry_hil_imu: sim_imu(sim_imu_chassis) ready: board=1 rx_port=15031[0m
+[00:00:00.000,000] [0m<inf> imu_receiver: IMU 0x42c9e0 init=0 heater init=0[0m
+[00:00:00.000,000] [0m<inf> rm_sentry_hil_can: sim_can(sim_can1) ready: board=0 bus=1 tx_port=15000 rx_port=15011[0m
+[00:00:00.000,000] [0m<inf> rm_sentry_hil_can: sim_can(sim_can2) ready: board=0 bus=2 tx_port=15000 rx_port=15012[0m
+[00:00:00.000,000] [0m<inf> rm_sentry_hil_can: sim_can(sim_can3) ready: board=0 bus=3 tx_port=15000 rx_port=15013[0m
+[00:00:00.000,000] [0m<inf> rm_sentry_hil_imu: sim_imu(sim_imu_carrier) ready: board=0 rx_port=15030[0m
+[00:00:00.000,000] [0m<inf> imu_receiver: IMU 0x443c60 init=0 heater init=0[0m
+[00:00:00.000,000] [0m<inf> imu_receiver: IMU 0x441300 init=0 heater init=0[0m
+[00:00:00.000,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=0 updates=0 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t= 0.03s | SAFE] head=(  -0.0deg,  -0.0deg) wz=+0.00 by=(+0.00, +0.00) sy=-0.000 can_cmd=139
+[00:00:01.000,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=747 updates=747 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t= 2.05s | SAFE] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.00, +0.00) sy=-0.001 can_cmd=6179
+[HIL | worktree @ 031b740+worktree] Mode=NAV+AUTOAIM (target=manual) | Manual(vx=+0.0, vy=+0.0, yaw=+0.0, pitch=+0.0, spin=False, fire=False) | VisionDelay=10ms | RUNNING
+[HIL | worktree @ 031b740+worktree] Mode=MANUAL (target=manual) | Manual(vx=+0.0, vy=+0.0, yaw=+0.0, pitch=+0.0, spin=False, fire=False) | VisionDelay=10ms | RUNNING
+[00:00:02.000,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=1497 updates=1497 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:03.000,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=2247 updates=2247 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t= 4.06s | MANUAL] head=(  +0.2deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) sy=+0.003 can_cmd=14392
+[00:00:04.000,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=2997 updates=2997 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:05.001,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=3747 updates=3747 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t= 6.07s | MANUAL] head=(  +0.2deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) sy=+0.005 can_cmd=23454
+[00:00:06.001,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=4497 updates=4497 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:07.001,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=5241 updates=5241 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t= 8.09s | MANUAL] head=(  +0.2deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) sy=+0.007 can_cmd=32512
+[00:00:08.001,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=5997 updates=5997 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:09.001,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=6747 updates=6747 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=10.10s | MANUAL] head=(  +0.4deg, +15.1deg) wz=+0.00 by=(-0.01, -0.00) sy=+0.012 can_cmd=41569
+[00:00:10.002,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=7494 updates=7494 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:11.002,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=8247 updates=8247 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=12.11s | MANUAL] head=(  +0.6deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) sy=+0.012 can_cmd=50626
+[00:00:12.002,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=8997 updates=8997 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:13.002,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=9747 updates=9747 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=14.12s | MANUAL] head=(  +0.9deg, +15.1deg) wz=+0.00 by=(+0.00, -0.00) sy=+0.013 can_cmd=59686
+[00:00:14.002,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=10497 updates=10497 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:15.003,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=11247 updates=11247 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=16.14s | MANUAL] head=(  +1.2deg, +15.1deg) wz=-0.00 by=(+0.01, -0.00) sy=+0.014 can_cmd=68743
+[00:00:16.003,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=11997 updates=11997 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:17.003,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=12747 updates=12747 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=18.15s | MANUAL] head=(  +1.6deg, +15.1deg) wz=+0.00 by=(+0.01, +0.01) sy=+0.015 can_cmd=77803
+[00:00:18.003,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=13497 updates=13497 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:19.003,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=14247 updates=14247 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=20.16s | MANUAL] head=(  +1.9deg, +15.1deg) wz=+0.00 by=(+0.02, +0.00) sy=+0.015 can_cmd=86862
+[00:00:20.004,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=14994 updates=14994 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:21.004,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=15747 updates=15747 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=22.18s | MANUAL] head=(  +2.2deg, +15.1deg) wz=-0.00 by=(+0.02, +0.00) sy=+0.015 can_cmd=95920
+[00:00:22.004,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=16500 updates=16500 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:23.004,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=17247 updates=17247 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=24.19s | MANUAL] head=(  +2.4deg, +15.1deg) wz=+0.00 by=(+0.03, +0.00) sy=+0.014 can_cmd=104979
+[00:00:24.004,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=18000 updates=18000 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:25.005,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=18750 updates=18750 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=26.20s | MANUAL] head=(  +2.5deg, +15.1deg) wz=-0.00 by=(+0.03, +0.00) sy=+0.014 can_cmd=114039
+[00:00:26.005,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=19497 updates=19497 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:27.005,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=20250 updates=20250 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=28.22s | MANUAL] head=(  +2.6deg, +15.1deg) wz=+0.00 by=(+0.03, -0.00) sy=+0.014 can_cmd=123094
+[00:00:28.005,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=21000 updates=21000 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:29.005,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=21750 updates=21750 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=30.23s | MANUAL] head=(  +2.5deg, +15.1deg) wz=+0.00 by=(+0.03, -0.00) sy=+0.016 can_cmd=132156
+[00:00:30.006,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=22500 updates=22500 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:31.006,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=23250 updates=23250 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=32.24s | MANUAL] head=(  +2.6deg, +15.1deg) wz=+0.00 by=(+0.03, +0.00) sy=+0.015 can_cmd=140920
+[00:00:32.006,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=24000 updates=24000 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:33.006,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=24747 updates=24747 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=34.25s | MANUAL] head=(  +2.5deg, +15.1deg) wz=-0.00 by=(+0.03, -0.00) sy=+0.016 can_cmd=149979
+[00:00:34.006,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=25500 updates=25500 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:35.007,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=26250 updates=26250 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=36.27s | MANUAL] head=(  +2.6deg, +15.1deg) wz=+0.00 by=(+0.03, +0.00) sy=+0.016 can_cmd=159037
+[00:00:36.007,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=26997 updates=26997 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:37.007,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=27750 updates=27750 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=38.28s | MANUAL] head=(  +2.5deg, +15.1deg) wz=-0.00 by=(+0.03, -0.00) sy=+0.018 can_cmd=168097
+[00:00:38.007,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=28500 updates=28500 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:39.007,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=29250 updates=29250 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=40.29s | MANUAL] head=(  +2.6deg, +15.1deg) wz=+0.00 by=(+0.03, -0.00) sy=+0.017 can_cmd=177154
+[00:00:40.008,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=30000 updates=30000 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:41.008,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=30753 updates=30753 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=42.31s | MANUAL] head=(  +2.5deg, +15.1deg) wz=+0.00 by=(+0.02, +0.00) sy=+0.019 can_cmd=186214
+[00:00:42.008,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=31503 updates=31503 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:43.008,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=32253 updates=32253 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=44.32s | MANUAL] head=(  +2.6deg, +15.1deg) wz=-0.00 by=(+0.03, -0.00) sy=+0.018 can_cmd=195271
+[00:00:44.008,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=33003 updates=33003 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:45.009,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=33753 updates=33753 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=46.33s | MANUAL] head=(  +2.5deg, +15.1deg) wz=-0.00 by=(+0.02, -0.00) sy=+0.020 can_cmd=204331
+[00:00:46.009,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=34497 updates=34497 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:47.009,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=35253 updates=35253 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=48.34s | MANUAL] head=(  +8.4deg, +15.1deg) wz=-0.00 by=(+0.09, +0.08) sy=+0.062 can_cmd=213387
+[00:00:48.009,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=36003 updates=36003 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:49.009,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=36750 updates=36750 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=50.36s | MANUAL] head=( +25.1deg, +15.1deg) wz=-0.00 by=(+0.33, +0.17) sy=+0.110 can_cmd=222447
+[00:00:50.010,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=37503 updates=37503 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:50.070,000] [1;33m<wrn> imu_receiver: IMU 0x443c60 service=-34[0m
+[00:00:50.071,200] [1;33m<wrn> imu_receiver: IMU 0x443c60 service=0[0m
+[00:00:51.010,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=38253 updates=38253 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=52.37s | MANUAL] head=( +52.6deg, +15.1deg) wz=-0.00 by=(+0.76, +0.26) sy=+0.158 can_cmd=231499
+[00:00:52.010,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=39000 updates=39000 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:53.010,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=39753 updates=39753 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=54.38s | MANUAL] head=( +54.7deg, +15.1deg) wz=-0.00 by=(+0.93, +0.01) sy=+0.023 can_cmd=240274
+[00:00:54.010,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=40503 updates=40503 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:55.011,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=41253 updates=41253 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=56.40s | MANUAL] head=( +54.9deg, +15.1deg) wz=+0.00 by=(+0.94, +0.00) sy=+0.021 can_cmd=249333
+[00:00:56.011,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=42003 updates=42003 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:57.011,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=42753 updates=42753 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=58.41s | MANUAL] head=( +54.7deg, +15.1deg) wz=-0.00 by=(+0.93, -0.00) sy=+0.021 can_cmd=258391
+[00:00:58.011,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=43503 updates=43503 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:00:59.011,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=44253 updates=44253 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=60.42s | MANUAL] head=( +54.9deg, +15.1deg) wz=+0.00 by=(+0.93, +0.01) sy=+0.024 can_cmd=267448
+[00:01:00.012,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=45006 updates=45006 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:01.012,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=45753 updates=45753 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=62.44s | MANUAL] head=( +54.8deg, +15.1deg) wz=+0.00 by=(+0.93, -0.00) sy=+0.023 can_cmd=276508
+[00:01:02.012,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=46500 updates=46500 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:03.012,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=47256 updates=47256 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=64.45s | MANUAL] head=( +64.1deg, +15.1deg) wz=-0.00 by=(+1.03, +0.11) sy=+0.088 can_cmd=285568
+[00:01:04.012,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=48006 updates=48006 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:05.013,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=48753 updates=48753 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=66.46s | MANUAL] head=( +87.9deg, +15.1deg) wz=-0.00 by=(+1.38, +0.23) sy=+0.151 can_cmd=294625
+[00:01:06.013,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=49506 updates=49506 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:07.013,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=50256 updates=50256 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=68.47s | MANUAL] head=(+126.4deg, +15.1deg) wz=-0.00 by=(+1.99, +0.36) sy=+0.216 can_cmd=303685
+[00:01:08.013,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=51006 updates=51006 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:09.013,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=51756 updates=51756 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=70.49s | MANUAL] head=(-178.7deg, +15.1deg) wz=-0.00 by=(+2.88, +0.56) sy=+0.284 can_cmd=312742
+[00:01:10.014,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=52506 updates=52506 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:11.014,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=53256 updates=53256 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=72.50s | MANUAL] head=( -80.2deg, +15.1deg) wz=+0.00 by=(+4.53, +1.07) sy=+0.355 can_cmd=321802
+[00:01:12.014,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=54006 updates=54006 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:13.014,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=54756 updates=54756 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=74.51s | MANUAL] head=( +76.4deg, +15.1deg) wz=-0.00 by=(+7.19, +1.59) sy=+0.427 can_cmd=330859
+[00:01:14.014,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=55506 updates=55506 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:15.015,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=56253 updates=56253 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=76.53s | MANUAL] head=( -67.4deg, +15.1deg) wz=-0.00 by=(+10.89, +2.11) sy=+0.502 can_cmd=339919
+[00:01:16.015,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=57006 updates=57006 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:17.015,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=57756 updates=57756 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=78.54s | MANUAL] head=(+163.7deg, +15.1deg) wz=-0.00 by=(+15.07, +0.40) sy=+0.352 can_cmd=348779
+[00:01:18.015,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=58503 updates=58503 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:19.015,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=59256 updates=59256 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=80.55s | MANUAL] head=(+171.8deg, +15.1deg) wz=-0.00 by=(+15.51, -0.78) sy=+0.058 can_cmd=357839
+[00:01:20.016,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=60006 updates=60006 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:20.823,000] [1;33m<wrn> imu_receiver: IMU 0x42c9e0 service=-34[0m
+[00:01:20.824,200] [1;33m<wrn> imu_receiver: IMU 0x42c9e0 service=0[0m
+[00:01:21.016,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=60756 updates=60756 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=82.57s | MANUAL] head=(+167.9deg, +15.1deg) wz=-0.00 by=(+15.48, -0.19) sy=+0.013 can_cmd=366896
+[00:01:22.016,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=61506 updates=61506 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:23.016,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=62256 updates=62256 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=84.58s | MANUAL] head=(+171.1deg, +15.1deg) wz=-0.00 by=(+15.50, -0.01) sy=+0.055 can_cmd=375956
+[00:01:24.016,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=63009 updates=63009 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:25.017,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=63756 updates=63756 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=86.59s | MANUAL] head=(-170.8deg, +15.1deg) wz=+0.00 by=(+15.73, +0.19) sy=+0.138 can_cmd=385013
+[00:01:26.017,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=64509 updates=64509 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:27.017,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=65259 updates=65259 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=88.61s | MANUAL] head=(-133.8deg, +15.1deg) wz=-0.00 by=(+16.29, +0.38) sy=+0.221 can_cmd=394073
+[00:01:28.017,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=66003 updates=66003 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:29.017,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=66759 updates=66759 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=90.62s | MANUAL] head=( -74.0deg, +15.1deg) wz=-0.00 by=(+17.26, +0.70) sy=+0.303 can_cmd=403130
+[00:01:30.018,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=67509 updates=67509 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:31.018,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=68256 updates=68256 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=92.63s | MANUAL] head=( +44.4deg, +15.1deg) wz=-0.00 by=(+19.24, +1.28) sy=+0.388 can_cmd=412190
+[00:01:32.018,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=69009 updates=69009 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:33.018,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=69759 updates=69759 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=94.64s | MANUAL] head=(-128.6deg, +15.1deg) wz=-0.00 by=(+22.42, +1.86) sy=+0.472 can_cmd=421247
+[00:01:34.018,800] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=70509 updates=70509 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:35.019,000] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=71259 updates=71259 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=96.66s | MANUAL] head=(+126.6deg, +15.1deg) wz=-0.00 by=(+26.79, +2.45) sy=+0.557 can_cmd=430307
+[00:01:36.019,200] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=72009 updates=72009 tx=0 replies=0 timeouts=0 invalid=0[0m
+[00:01:37.019,400] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=72759 updates=72759 tx=0 replies=0 timeouts=0 invalid=0[0m
+[t=98.67s | MANUAL] head=( +54.6deg, +15.1deg) wz=-0.00 by=(+31.74, +2.46) sy=+0.636 can_cmd=439364
+[00:01:38.019,600] [0m<inf> dm_imu_can: mode=active slave=1 feedback=11 rx=73509 updates=73509 tx=0 replies=0 timeouts=0 invalid=0[0m
+
+Stopped at 100.000s
+
+Stopped at 100.002s

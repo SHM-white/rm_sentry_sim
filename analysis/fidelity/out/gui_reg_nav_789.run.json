@@ -1,0 +1,25 @@
+{
+  "command": [
+    ".venv/bin/python",
+    "sim/run_hil.py",
+    "--preset",
+    "off",
+    "--realism",
+    "configs/fidelity/repro_all.yaml",
+    "--realism-seed",
+    "789",
+    "--start-mode",
+    "nav",
+    "--duration",
+    "90",
+    "--headless",
+    "--no-panel",
+    "--no-tty-keys",
+    "--log-csv",
+    "analysis/fidelity/out/gui_reg_nav_789.csv"
+  ],
+  "exit_code": 0,
+  "elapsed_wall_s": 91.59421897499124,
+  "stdout_bytes": 7595,
+  "stdout_sink": "continuously drained pipe, same as launcher"
+}

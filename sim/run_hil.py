@@ -63,11 +63,14 @@ from control_panel import (  # noqa: E402
     VIEWER_KEY_KP_SUBTRACT,
     VIEWER_KEY_UP,
 )
-from hw_bridge import CanImuHwBridge, Dr16Emulator  # noqa: E402
+from hw_bridge import (CanImuHwBridge, Dr16Emulator, SMALL_YAW_CENTER_RAD,
+                       SMALL_YAW_MIN_REL, SMALL_YAW_MAX_REL,
+                       SMALL_YAW_USABLE_MIN_REL, SMALL_YAW_USABLE_MAX_REL)  # noqa: E402
 from telemetry import TelemetryPublisher  # noqa: E402
 from scenario import Scenario, TimelineScenario  # noqa: E402
 from virtual_serial import VirtualSerialBridge  # noqa: E402
-from visualizer import SentryVisualizer  # noqa: E402
+from visualizer import HILViewer  # noqa: E402
+from native_clock import NativeClock  # noqa: E402
 
 # ============================================================================
 # 复现预设：单分支、运行时切换（不再需要切 git 分支）。
@@ -214,6 +217,10 @@ def main() -> int:
     parser.add_argument("--realism-seed", type=int, default=None, help="Override the realism RNG seed")
     parser.add_argument("--pace-steps", type=int, choices=(1, 2, 4), default=1,
                         help="Plant steps per wall-clock deadline; 1 avoids 500/250 Hz feedback bursts")
+    parser.add_argument("--firmware-clock", choices=("lockstep", "wall"), default="lockstep",
+                        help="Share plant time with native_sim (default); wall is for timing diagnostics")
+    parser.add_argument("--diagnostic-stall-ms", type=float, default=0.0,
+                        help="Host-only pause every 33 plant steps, for timing validation")
     parser.add_argument("--preset", choices=PRESET_CHOICES, default=None,
                         help="复现预设；也可用环境变量 SIM_PRESET（start.sh 直接继承）")
     parser.add_argument("--traj", choices=["fixed", "sine", "rect", "orbit"], default="rect")
@@ -228,6 +235,8 @@ def main() -> int:
     parser.add_argument("--fw-logs", action="store_true", help="Print stdout from both Zephyr executables")
     args = parser.parse_args()
     _apply_preset(args)
+    if not math.isfinite(args.diagnostic_stall_ms) or args.diagnostic_stall_ms < 0:
+        parser.error("--diagnostic-stall-ms must be finite and nonnegative")
     if args.replay_csv and args.with_mpc:
         parser.error("--replay-csv and --with-mpc are mutually exclusive")
     if args.scenario != "none" and args.start_mode != "manual":
@@ -268,8 +277,11 @@ def main() -> int:
     fw_label = _load_firmware_label()
 
     # Create all virtual serial ports BEFORE launching Zephyr processes
-    ib_bridge = VirtualSerialBridge("/tmp/rm_sentry_ib_g", "/tmp/rm_sentry_ib_c", rx_delay_ms=0.5, tx_delay_ms=0.5)
-    vision_bridge = VirtualSerialBridge("/tmp/rm_sentry_mcu", "/tmp/rm_sentry_mpc", rx_delay_ms=args.delay_ms, tx_delay_ms=2.0)
+    fw_clock = NativeClock() if args.firmware_clock == "lockstep" else None
+    ib_bridge = VirtualSerialBridge("/tmp/rm_sentry_ib_g", "/tmp/rm_sentry_ib_c", rx_delay_ms=0.5, tx_delay_ms=0.5,
+                                    clocked=fw_clock is not None)
+    vision_bridge = VirtualSerialBridge("/tmp/rm_sentry_mcu", "/tmp/rm_sentry_mpc", rx_delay_ms=args.delay_ms, tx_delay_ms=2.0,
+                                        clocked=fw_clock is not None)
     rc_pty = SinglePtyEndpoint("/tmp/rm_sentry_rc")
     nav_pty = SinglePtyEndpoint("/tmp/rm_sentry_nav")
     ref_pty = SinglePtyEndpoint("/tmp/rm_sentry_ref")
@@ -281,14 +293,18 @@ def main() -> int:
 
     hw = CanImuHwBridge(model, data, noise_enabled=not args.no_noise, noise_scale=args.noise_scale, **bridge_options)
     dr16 = Dr16Emulator(target_mode=args.start_mode, realism=bridge_options.get("realism"))
-    vis = SentryVisualizer(model, small_yaw_min_rel=-0.2733, small_yaw_max_rel=0.9309)
     telemetry = TelemetryPublisher(udp_host="127.0.0.1", udp_port=9870, udp_enabled=True,
                                    csv_path=Path(args.log_csv) if args.log_csv else None)
 
     # Spawn real Zephyr firmware processes + optional MPC client
     fw_out = None if args.fw_logs else subprocess.DEVNULL
-    gimbal_proc = subprocess.Popen([str(gimbal_exe)], stdout=fw_out, stderr=fw_out)
-    chassis_proc = subprocess.Popen([str(chassis_exe)], stdout=fw_out, stderr=fw_out)
+    if fw_clock is not None:
+        gimbal_proc = fw_clock.launch(gimbal_exe, stdout=fw_out, stderr=fw_out)
+        chassis_proc = fw_clock.launch(chassis_exe, stdout=fw_out, stderr=fw_out)
+    else:
+        gimbal_proc = subprocess.Popen([str(gimbal_exe)], stdout=fw_out, stderr=fw_out)
+        chassis_proc = subprocess.Popen([str(chassis_exe)], stdout=fw_out, stderr=fw_out)
+    print(f"[HIL] firmware_clock={args.firmware_clock}; physics=1000 Hz, CAN/BMI=500 Hz, head=250 Hz")
 
     mpc_proc = None
     replay_proc = None
@@ -482,15 +498,13 @@ def main() -> int:
 
     viewer = None
     if not args.headless:
-        from mujoco import viewer as mj_viewer
-        viewer = mj_viewer.launch_passive(model, data, key_callback=_on_viewer_key)
-        viewer.cam.distance = 2.6
-        viewer.cam.azimuth = 135.0
-        viewer.cam.elevation = -22.0
-        viewer.cam.lookat[:] = [0.0, 0.0, 0.35]
+        viewer = HILViewer(args.model, SMALL_YAW_MIN_REL, SMALL_YAW_MAX_REL)
 
     def _drain_inputs() -> None:
         changed = False
+        if viewer is not None:
+            for keycode in viewer.poll_keys():
+                _on_viewer_key(keycode)
         while True:
             try:
                 ev = viewer_events.get_nowait()
@@ -521,13 +535,15 @@ def main() -> int:
                 ),
                 "flags_text": (
                     f"Spin: {'ON' if spin_on else 'OFF'} | Fire: {'ON' if dr16.fire else 'OFF'} | "
-                    f"Delay: {delay_ms:.0f}ms | {'PAUSED' if paused else 'RUNNING'}"
+                    f"Delay: {delay_ms:.0f}ms | {'PAUSED' if paused else 'RUNNING'}\n"
+                    f"Small Yaw delta={data.qpos[hw.sy_qpos]:+.4f} rad | "
+                    f"R {SMALL_YAW_MIN_REL:+.4f} / L {SMALL_YAW_MAX_REL:+.4f}"
                 ),
             }
         )
         if viewer is not None:
             left_txt = (
-                f"Firmware\nMode\nManual\nSpin / Fire\nHead Y/P\nStatus"
+                f"Firmware\nMode\nManual\nSpin / Fire\nHead Y/P\nSmall Yaw delta\nLimits R / L\nAllocator R / L\nStatus"
             )
             right_txt = (
                 f"{fw_label}\n"
@@ -535,6 +551,9 @@ def main() -> int:
                 f"vx={dr16.vx_norm:+.1f} vy={dr16.vy_norm:+.1f} y={dr16.gimbal_yaw_norm:+.1f} p={dr16.gimbal_pitch_norm:+.1f}\n"
                 f"{'ON' if spin_on else 'OFF'} / {'ON' if dr16.fire else 'OFF'} (Delay {delay_ms:.0f}ms)\n"
                 f"{math.degrees(head_yaw):+6.1f}deg / {math.degrees(head_pitch):+5.1f}deg\n"
+                f"{data.qpos[hw.sy_qpos]:+.4f} rad ({math.degrees(data.qpos[hw.sy_qpos]):+.1f}deg), + = LEFT\n"
+                f"{SMALL_YAW_MIN_REL:+.4f} orange / {SMALL_YAW_MAX_REL:+.4f} blue rad\n"
+                f"{SMALL_YAW_USABLE_MIN_REL:+.4f} / {SMALL_YAW_USABLE_MAX_REL:+.4f} rad (yellow ticks)\n"
                 f"{'PAUSED' if paused else 'RUNNING'} | 3D: F6-F10 Mode, 6 Spin, 7 Fire, F11 Pause, F12 Reset"
             )
             viewer.set_texts(
@@ -547,6 +566,8 @@ def main() -> int:
             )
 
     step_idx = 0
+    if fw_clock is not None:
+        fw_clock.wait_ready()
     wall_t0 = time.monotonic()
     telemetry_wall_t0 = wall_t0
     if args.replay_log and args.replay_csv:
@@ -557,6 +578,10 @@ def main() -> int:
     last_ui_t = 0.0
     head_yaw = 0.0
     head_pitch = 0.0
+    last_feedback_wall = wall_t0 - 0.002
+    feedback_gap_ms = 0.0
+    feedback_skipped = 0
+    wall_lag_ms = 0.0
 
     try:
         while running:
@@ -575,7 +600,7 @@ def main() -> int:
             if reset_req:
                 mujoco.mj_resetData(model, data)
                 mujoco.mj_forward(model, data)
-                vis.reset()
+                wall_t0 = time.monotonic() - data.time
                 reset_req = False
                 print("[HIL] Physics reset.", flush=True)
 
@@ -585,20 +610,43 @@ def main() -> int:
                     last_ui_t = now_wall
                     _push_ui_status(head_yaw, head_pitch)
                 if viewer is not None:
-                    viewer.sync()
+                    viewer.publish(data)
                 time.sleep(0.02)
                 wall_t0 = time.monotonic() - data.time
                 continue
 
             # 1000 Hz physics & CAN/IMU hardware loop
-            hw.poll_can_commands()
+            # Catch up physics with the previously held command. Only the
+            # current step consumes new commands; wall-clock firmware must not
+            # receive a burst of historical 500/250 Hz sensor packets.
+            current_step = time.monotonic() - (wall_t0 + data.time) < 0.002
+            if fw_clock is not None or current_step:
+                hw.poll_can_commands()
+            if fw_clock is not None:
+                clock_time = (step_idx + 1) * 0.001
+                ib_bridge.step(clock_time)
+                vision_bridge.step(clock_time)
+                # Both boards consume the previous sensor sample while the
+                # plant integrates its held command. No new sample is exposed
+                # until all three have completed this millisecond.
+                fw_clock.start_step(clock_time)
             hw.apply_controls(0.001)
             mujoco.mj_step(model, data)
             step_idx += 1
+            if fw_clock is not None:
+                fw_clock.finish_step()
 
             # 500 Hz CAN/IMU feedback to both Zephyr processes
             if step_idx % 2 == 0:
-                hw.publish_feedback_500hz()
+                now_feedback = time.monotonic()
+                transmit = fw_clock is not None or (now_feedback - (wall_t0 + data.time) < 0.001
+                                                    and now_feedback - last_feedback_wall >= 0.001)
+                hw.publish_feedback_500hz(transmit=transmit)
+                if transmit:
+                    feedback_gap_ms = max(feedback_gap_ms, (now_feedback - last_feedback_wall) * 1000)
+                    last_feedback_wall = now_feedback
+                else:
+                    feedback_skipped += 1
 
             # ~71 Hz DR16 remote frames (14 ms period)
             if step_idx % 14 == 0:
@@ -611,12 +659,15 @@ def main() -> int:
                 nav_pty.drain()
                 ref_pty.drain()
 
+            if fw_clock is not None:
+                # Queue serial transmissions after both boards reach the same
+                # boundary, preserving FIFO latency in simulation seconds.
+                ib_bridge.step(clock_time)
+                vision_bridge.step(clock_time)
+
             hq = data.sensordata[hw.s_head_quat[0] : hw.s_head_quat[1]]
             hg = data.sensordata[hw.s_head_gyro[0] : hw.s_head_gyro[1]]
             _, head_pitch, head_yaw = _quat_to_euler_zyx(hq)
-
-            if step_idx % 15 == 0:
-                vis.update_trail(data, float(data.time), float(hg[2]))
 
             # 200 Hz UDP telemetry
             if step_idx % 5 == 0:
@@ -642,20 +693,36 @@ def main() -> int:
                         "sim_wall_ms": int((time.monotonic() - telemetry_wall_t0) * 1000),
                         "head_yaw_est": hw.head_yaw_est_rad,
                         "small_yaw_enc_rel": hw.small_yaw_enc_rel_rad,
+                        "small_yaw_encoder_delta": hw.small_yaw_enc_rel_rad - SMALL_YAW_CENTER_RAD,
+                        "small_yaw_limit_lo": SMALL_YAW_MIN_REL,
+                        "small_yaw_limit_hi": SMALL_YAW_MAX_REL,
+                        "small_yaw_usable_lo": SMALL_YAW_USABLE_MIN_REL,
+                        "small_yaw_usable_hi": SMALL_YAW_USABLE_MAX_REL,
+                        "big_yaw_cmd_world": -hw.big_yaw_vel_cmd_enc,
+                        "carrier_gyro_z": hw.carrier_gyro_z_rad_s,
+                        "wall_lag_ms": wall_lag_ms,
+                        "feedback_gap_ms": feedback_gap_ms,
+                        "feedback_skipped": feedback_skipped,
+                        "firmware_time_s": step_idx * 0.001 if fw_clock is not None else -1.0,
+                        "firmware_wait_ms": fw_clock.wait_ms if fw_clock is not None else 0.0,
                         "big_yaw_enc": hw.big_yaw_enc_rad,
                         "rc_spin": dr16.manual_spin,
                         "rc_fire": dr16.fire,
                     }
                 )
+                wall_lag_ms = 0.0
+                feedback_gap_ms = 0.0
 
-            # Keep wall-clock pacing in 4 ms chunks so CAN/IMU feedback (20 ms timeout) never starves
+            if args.diagnostic_stall_ms and step_idx % 33 == 0:
+                time.sleep(args.diagnostic_stall_ms / 1000)
+
+            # Absolute deadlines; never hide an overrun by resetting the clock.
             if step_idx % args.pace_steps == 0:
                 target_wall = wall_t0 + data.time
                 now_wall = time.monotonic()
+                wall_lag_ms = max(wall_lag_ms, 1000 * (now_wall - target_wall))
                 if target_wall > now_wall:
                     time.sleep(target_wall - now_wall)
-                elif now_wall - target_wall > 0.15:
-                    wall_t0 = now_wall - data.time
 
             # 30 Hz Viewer sync + 10 Hz HUD/Control Pad sync + 0.5 Hz console telemetry
             if step_idx % 33 == 0:
@@ -665,16 +732,7 @@ def main() -> int:
                     _push_ui_status(head_yaw, head_pitch)
 
                 if viewer is not None:
-                    with viewer.lock():
-                        vis.render(
-                            viewer.user_scn,
-                            data,
-                            small_yaw_rel=float(data.qpos[hw.sy_qpos]),
-                            target_yaw_rad=head_yaw,
-                            target_pitch_rad=head_pitch,
-                            soft_limits_enabled=True,
-                        )
-                    viewer.sync()
+                    viewer.publish(data)
 
                 if now_wall - last_print_t >= 2.0:
                     last_print_t = now_wall
@@ -682,7 +740,9 @@ def main() -> int:
                         f"[t={data.time:5.2f}s | {dr16.mode_label()}] "
                         f"head=({math.degrees(head_yaw):+6.1f}deg, {math.degrees(head_pitch):+5.1f}deg) "
                         f"wz={data.qvel[5]:+5.2f} by=({data.qpos[hw.by_qpos]:+5.2f}, {data.qvel[hw.by_qvel]:+5.2f}) "
-                        f"sy={data.qpos[hw.sy_qpos]:+5.3f} can_cmd={hw.can_rx_count}",
+                        f"delta={data.qpos[hw.sy_qpos]:+6.4f} "
+                        f"[R {SMALL_YAW_MIN_REL:+.4f}, L {SMALL_YAW_MAX_REL:+.4f}; usable L {SMALL_YAW_USABLE_MAX_REL:+.4f}] "
+                        f"can_cmd={hw.can_rx_count}",
                         flush=True,
                     )
 
@@ -695,6 +755,9 @@ def main() -> int:
             viewer.close()
         telemetry.close()
         hw.close()
+        if fw_clock is not None:
+            # Release native timer waits before joining the firmware processes.
+            fw_clock.close()
         for proc in (replay_proc, mpc_proc, gimbal_proc, chassis_proc):
             if proc is not None and proc.poll() is None:
                 proc.terminate()

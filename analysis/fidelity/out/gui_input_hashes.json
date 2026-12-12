@@ -1,0 +1,13 @@
+{
+  "build_fw/sentry_gimbal/zephyr/zephyr.exe": "4a791a203618a8edbeb5ded101294b53e9bcdcd7ed741770b6ab992a00c98bd6",
+  "build_fw/sentry_chassis/zephyr/zephyr.exe": "13fbcd3f5d130e2057e963d13ba498d7aa77d077af01fb3a4b71c70259cb073a",
+  "models/sentry.xml": "378c1ebb1b4115a2d877bbbe1f71a89920f323d18fff49cb9b8ccf8f6e6c8596",
+  "models/sentry_cad.xml": "a09826428cec14f322d1d3076d3e98adad41a005c862f37a56c35ba07cdfc7a1",
+  "models/sentry_lite.xml": "081c1da9460fc20a1ee4cf537f15aec85953e2e6c93692d83a4b3068615fcdd4",
+  "sim/run_hil.py": "9dbbae13b217e850a1622380dd29d8d802221ada0f17a0d90f82f444d1d8ca2a",
+  "sim/hw_bridge.py": "49bdf41cb598ece86b4a16020545fb581523772af0d3d596a63d11c8aa7ba7c4",
+  "sim/visualizer.py": "8abcd1e592f2828926bbda5142de5cebe5302333a8092bceb6020e8076f7a556",
+  "sim/native_clock.py": "a2e06f2a9c46679bb0996eac1fec69b826dbd3e0ef4d7e1a95c1dc55aaf4f7d2",
+  "sim/native_clock.c": "d62db353c81c3b696210a5779c63524a9a6d9287c860712c9ea92234264752c6",
+  "sim/virtual_serial.py": "484db4175ddf80dfd94e3ead7803f096a17e29e27eadf6e30838d68614101224"
+}

@@ -1,0 +1,35 @@
+{
+  "csv": "analysis/fidelity/out/gui_diag_before_load_789.csv",
+  "duration_s": 100.00000000011343,
+  "first_limit_s": null,
+  "delta_min_rad": -0.10922043515842475,
+  "delta_max_rad": 0.6897584861458415,
+  "modes_after_3s": [
+    "MANUAL"
+  ],
+  "first_return": {
+    "peak_t_s": 52.534999999968264,
+    "peak_delta_rad": 0.16801853666140226,
+    "drop_0_05_t_s": 52.859999999967506,
+    "encoder_delta_at_peak_rad": 0.16848550630534675
+  },
+  "settled_s": 53.769999999965385,
+  "settled_delta_rad": 0.01645825454176295,
+  "first_cycle_reached_positive_limit": false,
+  "encoder_delta_error_rms_rad": 0.0005625038037344381,
+  "wall_lag_ms": {
+    "p50": -0.9999999957690306,
+    "p99": 5.000000039895603,
+    "max": 18.00000003144669
+  },
+  "wall_offset_end_ms": -1.0000001134321792,
+  "feedback_gap_window_ms": {
+    "p50": 2.0340370247140527,
+    "p99": 8.470674908021465,
+    "max": 14.133535965811461
+  },
+  "negative_calibration_limit_crossed": false,
+  "world_rate_max_abs_after_3s": 2.7881525908066545,
+  "world_rate_mean_5_20s": 0.001229861551596865,
+  "world_rate_mean_60_90s": 0.5316645437458942
+}

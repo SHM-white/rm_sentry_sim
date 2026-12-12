@@ -1,0 +1,177 @@
+[
+  {
+    "name": "gui_accept_headless_123",
+    "args": [
+      "--preset",
+      "all",
+      "--realism-seed",
+      "123",
+      "--duration",
+      "180",
+      "--no-tty-keys",
+      "--headless",
+      "--no-panel"
+    ]
+  },
+  {
+    "name": "gui_accept_headless_456",
+    "args": [
+      "--preset",
+      "all",
+      "--realism-seed",
+      "456",
+      "--duration",
+      "180",
+      "--no-tty-keys",
+      "--headless",
+      "--no-panel"
+    ]
+  },
+  {
+    "name": "gui_accept_headless_789",
+    "args": [
+      "--preset",
+      "all",
+      "--realism-seed",
+      "789",
+      "--duration",
+      "180",
+      "--no-tty-keys",
+      "--headless",
+      "--no-panel"
+    ]
+  },
+  {
+    "name": "gui_accept_viewer_123",
+    "args": [
+      "--preset",
+      "all",
+      "--realism-seed",
+      "123",
+      "--duration",
+      "180",
+      "--no-tty-keys",
+      "--start-mode",
+      "nav",
+      "--delay-ms",
+      "35",
+      "--fw-logs",
+      "--diagnostic-stall-ms",
+      "6"
+    ]
+  },
+  {
+    "name": "gui_accept_viewer_456",
+    "args": [
+      "--preset",
+      "all",
+      "--realism-seed",
+      "456",
+      "--duration",
+      "180",
+      "--no-tty-keys",
+      "--start-mode",
+      "nav",
+      "--delay-ms",
+      "35",
+      "--fw-logs",
+      "--diagnostic-stall-ms",
+      "6"
+    ]
+  },
+  {
+    "name": "gui_accept_viewer_789",
+    "args": [
+      "--preset",
+      "all",
+      "--realism-seed",
+      "789",
+      "--duration",
+      "180",
+      "--no-tty-keys",
+      "--start-mode",
+      "nav",
+      "--delay-ms",
+      "35",
+      "--fw-logs",
+      "--diagnostic-stall-ms",
+      "6"
+    ]
+  },
+  {
+    "name": "gui_reg_nav_789",
+    "args": [
+      "--preset",
+      "off",
+      "--realism",
+      "configs/fidelity/repro_all.yaml",
+      "--realism-seed",
+      "789",
+      "--start-mode",
+      "nav",
+      "--duration",
+      "90",
+      "--headless",
+      "--no-panel",
+      "--no-tty-keys"
+    ]
+  },
+  {
+    "name": "gui_reg_cruise_789",
+    "args": [
+      "--preset",
+      "off",
+      "--realism",
+      "configs/fidelity/repro_all.yaml",
+      "--realism-seed",
+      "789",
+      "--start-mode",
+      "cruise",
+      "--duration",
+      "90",
+      "--headless",
+      "--no-panel",
+      "--no-tty-keys"
+    ]
+  },
+  {
+    "name": "gui_reg_bug2_789",
+    "args": [
+      "--preset",
+      "bug2",
+      "--realism-seed",
+      "789",
+      "--duration",
+      "24",
+      "--headless",
+      "--no-panel",
+      "--no-tty-keys",
+      "--scenario",
+      "manual_sway",
+      "--scenario-amp",
+      "0.15",
+      "--scenario-hz",
+      "1",
+      "--scenario-start",
+      "6",
+      "--scenario-dur",
+      "10"
+    ]
+  },
+  {
+    "name": "gui_reg_negative_789",
+    "args": [
+      "--preset",
+      "all",
+      "--realism",
+      "analysis/fidelity/out/gui_negative_bias.yaml",
+      "--realism-seed",
+      "789",
+      "--duration",
+      "90",
+      "--headless",
+      "--no-panel",
+      "--no-tty-keys"
+    ]
+  }
+]

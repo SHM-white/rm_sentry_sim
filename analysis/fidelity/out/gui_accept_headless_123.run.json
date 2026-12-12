@@ -1,0 +1,21 @@
+{
+  "command": [
+    ".venv/bin/python",
+    "sim/run_hil.py",
+    "--preset",
+    "all",
+    "--realism-seed",
+    "123",
+    "--duration",
+    "180",
+    "--no-tty-keys",
+    "--headless",
+    "--no-panel",
+    "--log-csv",
+    "analysis/fidelity/out/gui_accept_headless_123.csv"
+  ],
+  "exit_code": 0,
+  "elapsed_wall_s": 203.69023851695238,
+  "stdout_bytes": 15423,
+  "stdout_sink": "continuously drained pipe, same as launcher"
+}

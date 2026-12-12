@@ -38,6 +38,13 @@ launcher 里选 **HIL 双板实固件**、模型 `sentry_lite.xml`、**Manual**�
 `--preset` 命令行参数优先级高于 `SIM_PRESET`；两者都没给时 **= `all`**（本分支默认直接复现两个现象，
 想看正常仿真/自由驾驶用 `SIM_PRESET=off ./start.sh` 或 `--preset off`）。
 
+**GUI 时序校准更新（2026-12-12）**：默认使用 `--firmware-clock lockstep`，让 MuJoCo 与两块
+native_sim 共用仿真时间；墙钟落后只降低播放速度，不再改变控制器接收节拍。
+viewer 已移到独立进程，精简模型也显示左右不对称限位与 δ HUD。
+首次启动会用 `cc` 编译仿真计时适配器到 `sim/__pycache__`，不重编/修改 `build_fw`。
+旧版“每步 sleep 1 ms”的 headless 记录不能代表 GUI 验收；最新六组与负载对照见
+[GUI_TIMING_CALIBRATION.md](../fidelity/GUI_TIMING_CALIBRATION.md)。
+
 ## 现象 1（bug1）触发条件与预期
 
 必需（2026-12-12 校准后）：

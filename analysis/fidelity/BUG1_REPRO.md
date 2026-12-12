@@ -1,5 +1,9 @@
 # 现象 1 复现结论（F 实验，2026-12-11，新固件 031b740+worktree）
 
+> **最新 GUI/headless 验收见 [GUI_TIMING_CALIBRATION.md](GUI_TIMING_CALIBRATION.md)**。
+> 本文保留历史实验。后续证实逐 1 ms 墙钟 sleep 仍会受 GUI/主机负载影响；当前默认改为
+> 植物与两个 native_sim 同步仿真时钟，保留同一固件、温漂和 150 ms 大 Yaw 滞后。
+
 **结论：实车"小 Yaw 单向左漂 + 大 Yaw 速度=指令+bug 速度、随偏角增大"可以用同一套固件在仿真里复现，
 触发量是云台板 carrier BMI088 的 raw gyro z 零偏缓慢升温漂移（不是大 Yaw 方向接反）。**
 配置：`configs/fidelity/bug1_carrier_bias.yaml`（只开 `body_imu.gyro_z_bias_ramp_rad_s2 = 3.571e-4`，

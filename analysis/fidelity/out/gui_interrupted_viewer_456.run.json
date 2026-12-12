@@ -1,0 +1,6 @@
+{
+  "matrix_exit_code": 143,
+  "completed": false,
+  "last_sim_t_s": 112.63500000017376,
+  "note": "Matrix process received SIGTERM; cause not identified. This partial run is excluded from 180 s acceptance."
+}

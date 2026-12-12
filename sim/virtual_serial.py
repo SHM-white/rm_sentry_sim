@@ -54,6 +54,7 @@ class VirtualSerialBridge:
         mpc_link: str = "/tmp/rm_sentry_mpc",
         rx_delay_ms: float = 0.0,
         tx_delay_ms: float = 0.0,
+        clocked: bool = False,
     ) -> None:
         self.mcu_link = Path(mcu_link)
         self.mpc_link = Path(mpc_link)
@@ -80,7 +81,23 @@ class VirtualSerialBridge:
         self.bytes_mcu_to_mpc = 0
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="VirtualSerialBridge", daemon=True)
-        self._thread.start()
+        if not clocked:
+            self._thread.start()
+
+    def step(self, now: float) -> None:
+        """Poll and deliver on the shared plant/firmware clock (no host thread)."""
+        for fd, queue, delay in ((self._mpc_master, self._mpc_to_mcu, self._rx_delay_s),
+                                  (self._mcu_master, self._mcu_to_mpc, self._tx_delay_s)):
+            while True:
+                try:
+                    chunk = os.read(fd, 4096)
+                except (BlockingIOError, OSError):
+                    break
+                if not chunk:
+                    break
+                queue.append((now + delay, chunk))
+        self._flush_queue(self._mpc_to_mcu, self._mcu_master, now, is_rx=True)
+        self._flush_queue(self._mcu_to_mpc, self._mpc_master, now, is_rx=False)
 
     @staticmethod
     def _create_symlink(target: str, link_path: Path) -> None:

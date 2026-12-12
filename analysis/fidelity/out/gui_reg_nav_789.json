@@ -1,0 +1,36 @@
+{
+  "csv": "analysis/fidelity/out/gui_reg_nav_789.csv",
+  "duration_s": 90.00000000006568,
+  "first_limit_s": null,
+  "first_limit_wall_s": null,
+  "delta_min_rad": -0.0014793513205294683,
+  "delta_max_rad": 0.30068831413466685,
+  "modes_after_3s": [
+    "NAV+AUTOAIM"
+  ],
+  "first_return": null,
+  "settled_s": null,
+  "settled_wall_s": null,
+  "settled_delta_rad": null,
+  "first_cycle_reached_positive_limit": false,
+  "max_abs_rc_yaw": 0.0,
+  "encoder_delta_error_rms_rad": 0.0005448741667271049,
+  "wall_lag_ms": {
+    "p50": 636.550426541362,
+    "p99": 1393.9144081965787,
+    "max": 1408.2981729297899
+  },
+  "wall_offset_end_ms": 1391.9999999343127,
+  "feedback_gap_window_ms": {
+    "p50": 2.116546005709097,
+    "p99": 3.501062708673997,
+    "max": 49.36885600909591
+  },
+  "feedback_skipped": 0,
+  "negative_calibration_limit_crossed": false,
+  "manual_180s_acceptance": false,
+  "first_negative_usable_neighborhood_s": null,
+  "world_rate_max_abs_after_3s": 0.00869225886704147,
+  "world_rate_mean_5_20s": -0.0012612042221416063,
+  "world_rate_mean_60_90s": -0.005292290137386424
+}

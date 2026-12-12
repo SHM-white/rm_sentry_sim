@@ -1,0 +1,37 @@
+{
+  "preferences": {
+    "sim_type": "hil",
+    "fw_ref": "worktree",
+    "model_path": "models/sentry_lite.xml",
+    "hil_mode": "nav",
+    "sim_mode": "mpc",
+    "with_mpc": false,
+    "traj": "rect",
+    "delay_ms": 35,
+    "spin": true,
+    "ideal": false,
+    "live_plot": false,
+    "use_panel": true,
+    "use_noise": true,
+    "fw_logs": true,
+    "force_rebuild": false
+  },
+  "command": [
+    "/home/shm-white/rm_sentry_sim/.venv/bin/python",
+    "/home/shm-white/rm_sentry_sim/sim/run_hil.py",
+    "--model",
+    "/home/shm-white/rm_sentry_sim/models/sentry_lite.xml",
+    "--start-mode",
+    "nav",
+    "--traj",
+    "rect",
+    "--delay-ms",
+    "35",
+    "--fw-logs",
+    "--no-tty-keys"
+  ],
+  "needs_build": [
+    false,
+    "固件已是所选版本，可直接启动"
+  ]
+}

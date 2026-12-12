@@ -1,0 +1,26 @@
+{
+  "command": [
+    ".venv/bin/python",
+    "sim/run_hil.py",
+    "--preset",
+    "all",
+    "--realism-seed",
+    "789",
+    "--duration",
+    "180",
+    "--no-tty-keys",
+    "--start-mode",
+    "nav",
+    "--delay-ms",
+    "35",
+    "--fw-logs",
+    "--diagnostic-stall-ms",
+    "6",
+    "--log-csv",
+    "analysis/fidelity/out/gui_accept_viewer_789.csv"
+  ],
+  "exit_code": 0,
+  "elapsed_wall_s": 252.8457163569983,
+  "stdout_bytes": 46047,
+  "stdout_sink": "continuously drained pipe, same as launcher"
+}

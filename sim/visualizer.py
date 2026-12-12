@@ -13,7 +13,14 @@ Draws in viewer.user_scn:
 from __future__ import annotations
 
 import collections
+import json
 import math
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import time
 
 import mujoco
 import numpy as np
@@ -78,8 +85,12 @@ class SentryVisualizer:
         ray_range_m: float = 2.4,
     ) -> None:
         self.muzzle_site_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "muzzle_site")
-        self.chassis_body_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "chassis")
-        self.big_yaw_body_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "big_yaw")
+        # All shipped models share joint names, but the URDF models use
+        # base_link / large_yaw_link instead of chassis / big_yaw.
+        by_joint = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "big_yaw_joint")
+        self.small_yaw_joint_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "small_yaw_joint")
+        self.big_yaw_body_id = int(model.jnt_bodyid[by_joint])
+        self.chassis_body_id = int(model.body_parentid[self.big_yaw_body_id])
         self.small_yaw_min_rel = float(small_yaw_min_rel)
         self.small_yaw_max_rel = float(small_yaw_max_rel)
         self.ray_range_m = float(ray_range_m)
@@ -173,7 +184,7 @@ class SentryVisualizer:
 
         # 3. Small-Yaw limit sector fan in Big-Yaw carrier frame
         if self.big_yaw_body_id >= 0:
-            b_pos = data.xpos[self.big_yaw_body_id]
+            b_pos = data.xanchor[self.small_yaw_joint_id]
             b_rot = data.xmat[self.big_yaw_body_id].reshape(3, 3)
             b_yaw = math.atan2(b_rot[1, 0], b_rot[0, 0])
             z_fan = b_pos[2] + 0.065
@@ -185,10 +196,23 @@ class SentryVisualizer:
 
             # Boundary spokes
             if soft_limits_enabled:
-                for ang, col in [(lo, (1.0, 0.35, 0.25, 0.85)), (hi, (1.0, 0.35, 0.25, 0.85)), (0.0, (0.4, 0.8, 1.0, 0.45))]:
+                for ang, col, label in [
+                    (lo, (1.0, 0.45, 0.12, 1.0), f"R {lo:+.4f}"),
+                    (hi, (0.2, 0.65, 1.0, 1.0), f"L {hi:+.4f}"),
+                    (0.0, (0.8, 0.8, 0.8, 0.65), ""),
+                ]:
                     w_ang = b_yaw + ang
                     edge = np.array([b_pos[0] + R_fan * math.cos(w_ang), b_pos[1] + R_fan * math.sin(w_ang), z_fan])
-                    _add_line(scn, center, edge, 0.0035, col)
+                    _add_line(scn, center, edge, 0.004, col, int(mujoco.mjtGeom.mjGEOM_CAPSULE))
+                    if label:
+                        _add_sphere(scn, edge, 0.006, col)
+                        scn.geoms[scn.ngeom - 1].label = label
+                # Firmware allocator removes margin + tolerance from EACH end.
+                for ang in (lo + 0.042, hi - 0.042):
+                    direction = np.array([math.cos(b_yaw + ang), math.sin(b_yaw + ang), 0.0])
+                    _add_line(scn, center + 0.85 * R_fan * direction,
+                              center + 1.08 * R_fan * direction, 0.003,
+                              (1.0, 0.95, 0.3, 1.0), int(mujoco.mjtGeom.mjGEOM_CAPSULE))
 
             # Arc along [lo, hi]
             steps = 20
@@ -206,3 +230,121 @@ class SentryVisualizer:
             sy_ang = b_yaw + small_yaw_rel
             sy_tip = np.array([b_pos[0] + (R_fan * 1.1) * math.cos(sy_ang), b_pos[1] + (R_fan * 1.1) * math.sin(sy_ang), z_fan])
             _add_line(scn, center, sy_tip, 0.0055, (1.0, 0.15, 0.15, 0.95) if near_limit else (0.25, 1.0, 0.45, 0.95))
+
+
+class HILViewer:
+    """Latest-state UDP display; OpenGL and overlay work never hold the HIL loop."""
+
+    def __init__(self, model_path: str, min_rel: float, max_rel: float) -> None:
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.setblocking(False)
+        self.addr = None
+        self.texts = None
+        env = os.environ.copy()
+        # Mesa's default llvmpipe pool can monopolize CPUs on WSL. These limits
+        # apply only to the display process, including its small numpy workload.
+        env.setdefault("LP_NUM_THREADS", "2")
+        env["OPENBLAS_NUM_THREADS"] = "1"
+        self.proc = subprocess.Popen(
+            [sys.executable, str(Path(__file__).resolve()), "--hil-viewer", model_path,
+             str(self.sock.getsockname()[1]), str(min_rel), str(max_rel)], env=env)
+
+    def is_running(self) -> bool:
+        return self.proc.poll() is None
+
+    def poll_keys(self) -> list[int]:
+        keys = []
+        while True:
+            try:
+                packet, self.addr = self.sock.recvfrom(1024)
+            except BlockingIOError:
+                break
+            event = json.loads(packet)
+            if "keycode" in event:
+                keys.append(event["keycode"])
+        return keys
+
+    def set_texts(self, texts) -> None:
+        self.texts = (int(texts[0]), int(texts[1]), texts[2], texts[3])
+
+    def publish(self, data: mujoco.MjData) -> None:
+        if self.addr is not None:
+            packet = {"t": float(data.time), "qpos": data.qpos.tolist(),
+                      "qvel": data.qvel.tolist(), "texts": self.texts}
+            try:
+                self.sock.sendto(json.dumps(packet).encode(), self.addr)
+            except BlockingIOError:
+                pass  # An old display frame has no control-loop value.
+
+    def close(self) -> None:
+        if self.is_running():
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=2.0)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+        self.sock.close()
+
+
+def _hil_viewer_main() -> None:
+    from mujoco import viewer as mj_viewer
+
+    model_path, port, lo, hi = sys.argv[2:]
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.connect(("127.0.0.1", int(port)))
+    sock.setblocking(False)
+    model = mujoco.MjModel.from_xml_path(model_path)
+    data = mujoco.MjData(model)
+    vis = SentryVisualizer(model, float(lo), float(hi))
+    sy_qpos = int(model.jnt_qposadr[vis.small_yaw_joint_id])
+    def key_callback(keycode):
+        sock.send(json.dumps({"keycode": keycode}).encode())
+
+    with mj_viewer.launch_passive(model, data, key_callback=key_callback) as viewer:
+        viewer.cam.distance = 2.6
+        viewer.cam.azimuth = 135.0
+        viewer.cam.elevation = -22.0
+        viewer.cam.lookat[:] = [0.0, 0.0, 0.35]
+        sock.send(b'{"ready":true}')
+        last_frame = time.monotonic()
+        last_time = -1.0
+        peak_delta = 0.0
+        while viewer.is_running():
+            packet = None
+            while True:
+                try:
+                    packet = sock.recv(65536)
+                except BlockingIOError:
+                    break
+            if packet is not None:
+                state = json.loads(packet)
+                data.qpos[:] = state["qpos"]
+                data.qvel[:] = state["qvel"]
+                data.time = state["t"]
+                mujoco.mj_forward(model, data)
+                if data.time < last_time:
+                    vis.reset()
+                    peak_delta = 0.0
+                last_time = data.time
+                peak_delta = max(peak_delta, float(data.qpos[sy_qpos]))
+                rot = data.site_xmat[vis.muzzle_site_id].reshape(3, 3)
+                head_yaw = math.atan2(rot[1, 0], rot[0, 0])
+                head_pitch = -math.asin(float(np.clip(rot[2, 0], -1.0, 1.0)))
+                vis.update_trail(data, data.time, float(data.sensor("head_imu_gyro").data[2]))
+                if state["texts"]:
+                    font, grid, left, right = state["texts"]
+                    viewer.set_texts((font, grid, left + "\nDisplayed delta peak",
+                                      right + f"\n{peak_delta:+.4f} rad (since reset)"))
+                with viewer.lock():
+                    vis.render(viewer.user_scn, data, float(data.qpos[sy_qpos]),
+                               head_yaw, head_pitch, True)
+            viewer.sync()
+            last_frame += 1 / 30
+            time.sleep(max(0.0, last_frame - time.monotonic()))
+            last_frame = max(last_frame, time.monotonic() - 1 / 30)
+
+
+if __name__ == "__main__":
+    _hil_viewer_main()

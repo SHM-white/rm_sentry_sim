@@ -1,0 +1,59 @@
+{
+  "baseline_commit": "07a9a43",
+  "display": ":0 (WSLg XWayland)",
+  "definition": "peak before first 0.05 rad return, then |V|<0.08 for 0.5s",
+  "headless": [
+    ".venv/bin/python",
+    "sim/run_hil.py",
+    "--preset",
+    "all",
+    "--realism-seed",
+    "789",
+    "--headless",
+    "--no-panel",
+    "--no-tty-keys",
+    "--duration",
+    "100",
+    "--log-csv",
+    "analysis/fidelity/out/gui_diag_before_headless_789.csv"
+  ],
+  "viewer": [
+    ".venv/bin/python",
+    "/tmp/hil_gui_diag.py",
+    "--preset",
+    "all",
+    "--realism-seed",
+    "789",
+    "--start-mode",
+    "nav",
+    "--delay-ms",
+    "35",
+    "--no-tty-keys",
+    "--fw-logs",
+    "--duration",
+    "100",
+    "--log-csv",
+    "analysis/fidelity/out/gui_diag_before_viewer_789.csv"
+  ],
+  "load": {
+    "env": {
+      "HIL_DIAG_LOAD_MS": "6"
+    },
+    "args": [
+      ".venv/bin/python",
+      "/tmp/hil_gui_diag.py",
+      "--preset",
+      "all",
+      "--realism-seed",
+      "789",
+      "--headless",
+      "--no-panel",
+      "--no-tty-keys",
+      "--fw-logs",
+      "--duration",
+      "100",
+      "--log-csv",
+      "analysis/fidelity/out/gui_diag_before_load_789.csv"
+    ]
+  }
+}

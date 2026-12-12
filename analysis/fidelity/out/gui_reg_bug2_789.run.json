@@ -1,0 +1,31 @@
+{
+  "command": [
+    ".venv/bin/python",
+    "sim/run_hil.py",
+    "--preset",
+    "bug2",
+    "--realism-seed",
+    "789",
+    "--duration",
+    "24",
+    "--headless",
+    "--no-panel",
+    "--no-tty-keys",
+    "--scenario",
+    "manual_sway",
+    "--scenario-amp",
+    "0.15",
+    "--scenario-hz",
+    "1",
+    "--scenario-start",
+    "6",
+    "--scenario-dur",
+    "10",
+    "--log-csv",
+    "analysis/fidelity/out/gui_reg_bug2_789.csv"
+  ],
+  "exit_code": 0,
+  "elapsed_wall_s": 25.967488046037033,
+  "stdout_bytes": 2906,
+  "stdout_sink": "continuously drained pipe, same as launcher"
+}

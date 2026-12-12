@@ -1,0 +1,59 @@
+[HIL] preset=all start_mode=manual realism=analysis/fidelity/out/gui_negative_bias.yaml
+[HIL] firmware_clock=lockstep; physics=1000 Hz, CAN/BMI=500 Hz, head=250 Hz
+==============================================================================================
+[HIL] Real Zephyr Dual-Board Firmware Launched (worktree @ 031b740+worktree):
+  Gimbal ELF : /home/shm-white/rm_sentry_sim/build_fw/sentry_gimbal/zephyr/zephyr.exe
+  Chassis ELF: /home/shm-white/rm_sentry_sim/build_fw/sentry_chassis/zephyr/zephyr.exe
+  Note: Holding Safe for 2.6s while onboard BMI088 PlanarYawIntegrator calibrates...
+==============================================================================================
+[t= 0.03s | SAFE] head=(  +0.0deg,  +0.0deg) wz=-0.00 by=(-0.00, -0.00) delta=+0.0000 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=128
+[t= 2.05s | SAFE] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.00, +0.00) delta=-0.0008 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=6166
+[HIL | worktree @ 031b740+worktree] Mode=NAV+AUTOAIM (target=manual) | Manual(vx=+0.0, vy=+0.0, yaw=+0.0, pitch=+0.0, spin=False, fire=False) | VisionDelay=10ms | RUNNING
+[HIL | worktree @ 031b740+worktree] Mode=MANUAL (target=manual) | Manual(vx=+0.0, vy=+0.0, yaw=+0.0, pitch=+0.0, spin=False, fire=False) | VisionDelay=10ms | RUNNING
+[t= 3.96s | MANUAL] head=(  +0.0deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) delta=+0.0012 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=13916
+[t= 5.81s | MANUAL] head=(  +0.0deg, +15.1deg) wz=-0.00 by=(-0.00, -0.00) delta=+0.0021 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=22232
+[t= 7.66s | MANUAL] head=(  -0.2deg, +15.1deg) wz=-0.00 by=(-0.00, -0.00) delta=-0.0007 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=30548
+[t= 9.44s | MANUAL] head=(  -0.5deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) delta=-0.0052 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=38567
+[t=11.29s | MANUAL] head=(  -0.9deg, +15.1deg) wz=+0.00 by=(-0.01, -0.00) delta=-0.0100 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=46883
+[t=13.13s | MANUAL] head=(  -1.3deg, +15.1deg) wz=-0.00 by=(-0.01, -0.00) delta=-0.0126 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=55199
+[t=14.98s | MANUAL] head=(  -1.6deg, +15.1deg) wz=-0.00 by=(-0.01, -0.00) delta=-0.0131 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=63515
+[t=16.86s | MANUAL] head=(  -1.9deg, +15.1deg) wz=+0.00 by=(-0.02, +0.00) delta=-0.0137 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=71981
+[t=18.71s | MANUAL] head=(  -2.3deg, +15.1deg) wz=+0.00 by=(-0.03, -0.00) delta=-0.0140 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=80297
+[t=20.53s | MANUAL] head=(  -2.6deg, +15.1deg) wz=-0.00 by=(-0.03, -0.00) delta=-0.0136 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=88463
+[t=22.37s | MANUAL] head=(  -2.9deg, +15.1deg) wz=-0.00 by=(-0.04, -0.00) delta=-0.0132 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=96779
+[t=24.22s | MANUAL] head=(  -3.1deg, +15.1deg) wz=+0.00 by=(-0.04, -0.00) delta=-0.0132 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=105095
+[t=26.07s | MANUAL] head=(  -3.3deg, +15.1deg) wz=+0.00 by=(-0.04, -0.00) delta=-0.0138 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=113411
+[t=27.92s | MANUAL] head=(  -3.6deg, +15.1deg) wz=-0.00 by=(-0.05, -0.00) delta=-0.0137 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=121727
+[t=29.77s | MANUAL] head=(  -3.7deg, +15.1deg) wz=+0.00 by=(-0.05, -0.00) delta=-0.0141 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=130043
+[t=31.61s | MANUAL] head=(  -3.8deg, +15.1deg) wz=+0.00 by=(-0.05, +0.00) delta=-0.0144 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=138359
+[t=33.46s | MANUAL] head=(  -3.7deg, +15.1deg) wz=+0.00 by=(-0.05, +0.00) delta=-0.0148 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=146675
+[t=35.34s | MANUAL] head=(  -4.0deg, +15.1deg) wz=+0.00 by=(-0.05, -0.01) delta=-0.0174 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=155141
+[t=37.22s | MANUAL] head=(  -3.7deg, +15.1deg) wz=+0.00 by=(-0.05, +0.00) delta=-0.0167 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=163604
+[t=39.10s | MANUAL] head=(  -3.9deg, +15.1deg) wz=+0.00 by=(-0.05, -0.00) delta=-0.0178 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=172070
+[t=40.99s | MANUAL] head=(  -3.8deg, +15.1deg) wz=-0.00 by=(-0.05, +0.00) delta=-0.0166 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=180533
+[t=42.83s | MANUAL] head=(  -3.9deg, +15.1deg) wz=-0.00 by=(-0.05, -0.00) delta=-0.0198 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=188849
+[t=44.68s | MANUAL] head=(  -3.8deg, +15.1deg) wz=+0.00 by=(-0.05, +0.00) delta=-0.0166 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=197165
+[t=46.53s | MANUAL] head=(  -3.9deg, +15.1deg) wz=-0.00 by=(-0.05, -0.01) delta=-0.0210 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=205481
+[t=48.38s | MANUAL] head=(  -3.8deg, +15.1deg) wz=+0.00 by=(-0.05, +0.00) delta=-0.0178 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=213797
+[t=50.26s | MANUAL] head=(  -3.9deg, +15.1deg) wz=-0.00 by=(-0.05, -0.00) delta=-0.0214 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=222263
+[t=52.11s | MANUAL] head=(  -3.8deg, +15.1deg) wz=-0.00 by=(-0.05, +0.00) delta=-0.0191 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=230579
+[t=53.99s | MANUAL] head=(  -3.9deg, +15.1deg) wz=+0.00 by=(-0.04, -0.01) delta=-0.0226 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=239042
+[t=55.84s | MANUAL] head=(  -3.8deg, +15.1deg) wz=+0.00 by=(-0.05, +0.00) delta=-0.0200 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=247358
+[t=57.62s | MANUAL] head=(  -3.8deg, +15.1deg) wz=+0.00 by=(-0.04, -0.00) delta=-0.0231 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=255377
+[t=59.53s | MANUAL] head=(  -3.8deg, +15.1deg) wz=-0.00 by=(-0.05, +0.00) delta=-0.0212 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=263990
+[t=61.38s | MANUAL] head=(  -3.8deg, +15.1deg) wz=+0.00 by=(-0.04, -0.00) delta=-0.0243 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=272306
+[t=63.23s | MANUAL] head=(  -3.9deg, +15.1deg) wz=-0.00 by=(-0.04, +0.00) delta=-0.0226 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=280622
+[t=65.08s | MANUAL] head=(  -3.9deg, +15.1deg) wz=+0.00 by=(-0.04, +0.00) delta=-0.0258 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=288938
+[t=66.92s | MANUAL] head=( -12.2deg, +15.1deg) wz=+0.00 by=(-0.13, -0.10) delta=-0.0849 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=297254
+[t=68.80s | MANUAL] head=( -33.6deg, +15.1deg) wz=+0.00 by=(-0.44, -0.23) delta=-0.1465 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=305720
+[t=70.65s | MANUAL] head=( -67.6deg, +15.1deg) wz=+0.00 by=(-0.97, -0.35) delta=-0.2079 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=314036
+[t=72.53s | MANUAL] head=( -82.9deg, +15.1deg) wz=-0.00 by=(-1.43, +0.03) delta=-0.0139 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=322499
+[t=74.41s | MANUAL] head=( -83.0deg, +15.1deg) wz=-0.00 by=(-1.42, -0.01) delta=-0.0277 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=330965
+[t=76.26s | MANUAL] head=( -82.9deg, +15.1deg) wz=+0.00 by=(-1.42, +0.01) delta=-0.0250 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=339281
+[t=78.18s | MANUAL] head=( -83.0deg, +15.1deg) wz=-0.00 by=(-1.42, -0.00) delta=-0.0287 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=347894
+[t=79.96s | MANUAL] head=( -82.9deg, +15.1deg) wz=-0.00 by=(-1.42, +0.01) delta=-0.0256 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=355913
+[t=81.77s | MANUAL] head=( -83.0deg, +15.1deg) wz=-0.00 by=(-1.42, -0.00) delta=-0.0293 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=364079
+[t=83.59s | MANUAL] head=( -82.9deg, +15.1deg) wz=+0.00 by=(-1.42, +0.00) delta=-0.0275 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=372248
+[t=85.47s | MANUAL] head=( -82.9deg, +15.1deg) wz=+0.00 by=(-1.42, +0.00) delta=-0.0292 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=380711
+[t=87.32s | MANUAL] head=( -83.0deg, +15.1deg) wz=-0.00 by=(-1.42, -0.00) delta=-0.0287 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=389027
+[t=89.17s | MANUAL] head=( -82.9deg, +15.1deg) wz=-0.00 by=(-1.42, +0.00) delta=-0.0279 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=397343

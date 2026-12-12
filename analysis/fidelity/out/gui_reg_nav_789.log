@@ -1,0 +1,54 @@
+[HIL] firmware_clock=lockstep; physics=1000 Hz, CAN/BMI=500 Hz, head=250 Hz
+==============================================================================================
+[HIL] Real Zephyr Dual-Board Firmware Launched (worktree @ 031b740+worktree):
+  Gimbal ELF : /home/shm-white/rm_sentry_sim/build_fw/sentry_gimbal/zephyr/zephyr.exe
+  Chassis ELF: /home/shm-white/rm_sentry_sim/build_fw/sentry_chassis/zephyr/zephyr.exe
+  Note: Holding Safe for 2.6s while onboard BMI088 PlanarYawIntegrator calibrates...
+==============================================================================================
+[t= 0.03s | SAFE] head=(  +0.0deg,  +0.0deg) wz=-0.00 by=(-0.00, -0.00) delta=+0.0000 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=128
+[t= 2.05s | SAFE] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.00, +0.00) delta=-0.0008 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=6166
+[HIL | worktree @ 031b740+worktree] Mode=NAV+AUTOAIM (target=nav) | Manual(vx=+0.0, vy=+0.0, yaw=+0.0, pitch=+0.0, spin=False, fire=False) | VisionDelay=10ms | RUNNING
+[t= 4.09s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) delta=-0.0013 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=14514
+[t= 6.07s | NAV+AUTOAIM] head=(  -0.2deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) delta=-0.0005 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=23424
+[t= 8.05s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.00, -0.00) delta=+0.0019 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=32334
+[t=10.03s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.01, -0.00) delta=+0.0046 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=41244
+[t=12.04s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.01, -0.00) delta=+0.0076 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=50304
+[t=14.06s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.01, -0.00) delta=+0.0096 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=59361
+[t=16.04s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.01, -0.00) delta=+0.0121 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=68271
+[t=18.02s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.02, -0.00) delta=+0.0151 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=77181
+[t=20.03s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.02, -0.00) delta=+0.0184 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=86241
+[t=22.01s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.02, -0.00) delta=+0.0219 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=95151
+[t=24.02s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.03, -0.00) delta=+0.0267 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=104208
+[t=26.04s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.03, -0.00) delta=+0.0299 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=113268
+[t=27.89s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.04, -0.00) delta=+0.0343 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=121584
+[t=29.80s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.04, -0.00) delta=+0.0385 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=130197
+[t=31.78s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.05, -0.00) delta=+0.0436 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=139107
+[t=33.79s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.05, -0.00) delta=+0.0491 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=148164
+[t=35.84s | NAV+AUTOAIM] head=(  -0.2deg, +15.1deg) wz=-0.00 by=(-0.06, -0.00) delta=+0.0541 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=157371
+[t=37.85s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.06, -0.00) delta=+0.0614 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=166431
+[t=39.83s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.07, -0.00) delta=+0.0663 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=175341
+[t=41.84s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.07, -0.00) delta=+0.0721 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=184398
+[t=43.82s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.08, -0.00) delta=+0.0785 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=193308
+[t=45.77s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.09, -0.00) delta=+0.0849 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=202071
+[t=47.78s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.09, -0.01) delta=+0.0930 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=211128
+[t=49.73s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.10, -0.00) delta=+0.1003 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=219891
+[t=51.68s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.11, -0.00) delta=+0.1072 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=228651
+[t=53.69s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.12, -0.00) delta=+0.1153 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=237711
+[t=55.70s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.13, -0.01) delta=+0.1230 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=246768
+[t=57.75s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.13, -0.01) delta=+0.1321 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=255975
+[t=59.76s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.14, -0.01) delta=+0.1406 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=265035
+[t=61.78s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.15, -0.00) delta=+0.1500 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=274092
+[t=63.79s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.16, -0.00) delta=+0.1584 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=283152
+[t=65.74s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.17, -0.01) delta=+0.1676 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=291912
+[t=67.65s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.18, -0.00) delta=+0.1772 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=300525
+[t=69.66s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.19, -0.01) delta=+0.1874 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=309585
+[t=71.68s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.20, -0.01) delta=+0.1972 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=318642
+[t=73.66s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.21, -0.01) delta=+0.2071 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=327552
+[t=75.60s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.22, -0.01) delta=+0.2178 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=336315
+[t=77.62s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.23, -0.01) delta=+0.2293 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=345372
+[t=79.63s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.24, -0.01) delta=+0.2401 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=354432
+[t=81.58s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.25, -0.01) delta=+0.2517 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=363192
+[t=83.56s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.26, -0.01) delta=+0.2628 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=372102
+[t=85.57s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=+0.00 by=(-0.28, -0.01) delta=+0.2748 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=381162
+[t=87.52s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.29, -0.00) delta=+0.2863 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=389922
+[t=89.50s | NAV+AUTOAIM] head=(  -0.1deg, +15.1deg) wz=-0.00 by=(-0.30, -0.01) delta=+0.2975 [R -0.2733, L +0.9309; usable L +0.8889] can_cmd=398832
