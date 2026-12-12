@@ -47,6 +47,7 @@ body_imu:
   drop_prob: 0
   gyro_lsb_rad_s: 0
 head_imu:
+  gyro_turn_on_bias_scale: 0.0  # 传感器侧已做上电常偏补偿
   gyro_bias_rw_rad_s_sqrt_s: 0
   gyro_bias_instability_rad_s: 0
   gyro_scale_err: 0
@@ -69,5 +70,6 @@ chassis:
 seed: 123
 carrier_imu:
   gyro_z_bias_rad_s: 0
-  gyro_z_bias_ramp_rad_s2: 0.00035714285714285714
+  gyro_z_bias_ramp_rad_s2: 0.0005
   gyro_z_bias_ramp_delay_s: 4
+  gyro_z_bias_ramp_max_rad_s: 0.04

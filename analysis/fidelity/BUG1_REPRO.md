@@ -88,3 +88,43 @@ cd ~/rm_sentry_sim
 
 分支：`sim-repro-bug1` 的 `BRANCH_PRESET="bug1"` 会自动套用该配置并强制手动档，
 `./start.sh` 后静置约 40–60 s 即可看到（不要打杆；打杆会叠加，不会消失）。
+
+---
+
+## 2026-12-12 v2 校准：首轮稳定到小 Yaw 软限位
+
+**问题**：旧配置在部分 run 中 δ 只到 0.4–0.6 rad 就提前恢复；实车要偏到小 Yaw 正侧软限位
+（δ≈0.8889 rad，固件关节 1.2389 rad）才恢复。
+
+**根因（codex 台架诊断 + repo 验证）**：
+1. 旧 `run_hil` 每 4 个 1 ms 植物步才做一次墙钟对齐，500 Hz/250 Hz 反馈被以 4 ms 突发投递，
+   native 控制器按墙钟消费，低速锁存/重播种分支对输入相位敏感 → 部分 seed/负载下提前回转。
+2. 头部上电随机常偏未做传感器侧标定，放大了该相位敏感区。
+
+**修改（仅仿真侧）**：
+- `run_hil.py` 默认逐 1 ms 墙钟节拍（`--pace-steps 1`），并提供 `--realism-seed`；
+- `realism.py`/`hw_bridge.py`：IMU 温漂支持饱和（`gyro_z_bias_ramp_max_rad_s`），上电常偏可标定
+  （`gyro_turn_on_bias_scale`）；
+- `configs/fidelity/bug1_carrier_bias.yaml` / `repro_all.yaml`：
+  carrier z 温漂 `5e-4 rad/s²`（4 s 延迟，约 84 s 饱和到 0.04 rad/s），
+  `head_imu.gyro_turn_on_bias_scale=0`；bug2 的 150 ms 大 Yaw 转矩滞后保持。
+固件/模型/控制器参数未改。
+
+**repo HIL 验收（180 s，手动零输入）**：
+
+| seed | 首次 δ≥0.885 | δ_max | V 峰值 | 首次恢复 | 提前恢复 | analyze.py |
+|---|---:|---:|---:|---:|---|---|
+| 123 | 72.18 s | 0.8882 | 2.80 rad/s | 76.12 s | 否 | pass |
+| 789 | 72.00 s | 0.8887 | 2.81 rad/s | 76.38 s | 否 | pass |
+| 456 / 789+0.3ms（bench） | 70.7 / 71.7 s | 0.889 / 0.888 | 2.93 / 2.80 | 74.8 / 75.6 s | 否 | pass |
+
+回归：nav 3 s 后 max|V|=0.0079 rad/s；cruise 5–20 s 均值 0.5995、60–90 s 均值 1.755
+（0.6 + bug 叠加）；bug2 预设 24 s 摆头尾部约 2 Hz/1.3 s 仍存在。详细台架报告见
+`/home/shm-white/servo_bench/REPORT.md`（独立去标识化台架，同一控制器二进制）。
+
+复跑：
+```bash
+# 单分支默认 all；也可只跑 bug1
+.venv/bin/python sim/run_hil.py --preset all --realism-seed 789 --headless --no-panel \
+  --no-tty-keys --duration 180 --log-csv analysis/fidelity/out/bug1_v2_789.csv
+```

@@ -29,25 +29,41 @@ launcher 里选 **HIL 双板实固件**、模型 `sentry_lite.xml`、**Manual**�
 | 预设 | start-mode | 加载的 realism 配置 | 复现内容 | 启动后怎么操作 |
 |---|---|---|---|---|
 | `off` | 由 launcher/参数决定 | 无（旧行为） | 正常仿真/自由驾驶 | 正常开 |
-| `bug1` | manual | `configs/fidelity/bug1_carrier_bias.yaml` | 现象1：carrier BMI088 gyro z 缓慢零偏 → 小 Yaw 左漂、大 Yaw 附加速度随偏角增大、加速后自己停再重复 | 别碰摇杆，静置 40–60 s |
+| `bug1` | manual | `configs/fidelity/bug1_carrier_bias.yaml` | 现象1：carrier BMI088 gyro z 有界温漂 → 小 Yaw 左漂、大 Yaw 附加速度随偏角增大、到软限位后恢复并重复 | 别碰摇杆，静置约 70 s 首轮到软限位，约 76 s 恢复 |
 | `bug2` | manual | `analysis/repro/configs/big_lag_only.yaml` | 现象2：大 Yaw 150 ms 转矩滞后 → 摆头停手后约 2 Hz 尾部振荡 | 面板 `J/L` 约 1 Hz 来回摆 5–10 s，松手 |
 | `all` | manual | `configs/fidelity/repro_all.yaml`（上面两者叠加） | 现象1+现象2 同时具备：静置看自转；摆杆看尾部振荡；两个效应都在同一套固件里 | 先静置看 bug1；再 `J/L` 摆头看 bug2；打杆会叠加到 bug1 速度上 |
 | `replay` | nav | `analysis/repro/configs/replay_damped.yaml` + 实车 CSV | 实车 MPC 轨迹回放（3.833 Hz 锯齿） | 直接启动，自动回放 30 s，只看 |
 
+可直接加 `--realism-seed {123,456,789}` 换种子、`--pace-steps {1,2,4}` 切换墙钟节拍（默认 1）；
 `--preset` 命令行参数优先级高于 `SIM_PRESET`；两者都没给时 **= `all`**（本分支默认直接复现两个现象，
 想看正常仿真/自由驾驶用 `SIM_PRESET=off ./start.sh` 或 `--preset off`）。
 
 ## 现象 1（bug1）触发条件与预期
 
-必需：`bug1` 配置里的 carrier BMI088 raw gyro z 缓慢零偏（`gyro_z_bias_ramp_rad_s2=3.571e-4`，
-ramp_delay=4 s，≈0.02 rad/s @60 s；等效"温漂"参数，不是实车实测值）+ 手动档 + RC 零输入。
+必需（2026-12-12 校准后）：
+- carrier BMI088 raw gyro z 有界温漂：`gyro_z_bias_ramp_rad_s2=5e-4`、4 s 后开始、约 84 s 饱和在
+  `gyro_z_bias_ramp_max_rad_s=0.04`；等效"温升后恒温"激励，不是实车实测温度曲线；
+- `head_imu.gyro_turn_on_bias_scale=0`：认为头部传感器侧已做上电常偏补偿，只保留噪声/慢漂；
+- `run_hil.py` 默认逐 1 ms 墙钟节拍（`--pace-steps 1`），避免 500/250 Hz 反馈被 4 ms 突发投递；
+- 手动档 + RC 零输入（右摇杆可随时叠加，不会破坏现象）。
 
-90 s 实测（`configs/fidelity/bug1_carrier_bias.yaml`）：
-- 6–42 s：δ 0.005→0.016，大 Yaw ≈0（静止锁存）；
-- 42–66 s：δ 0.016→0.41，大 Yaw 世界速度 0.1→2.0 rad/s（`V≈指令+2.2–2.5·δ`，corr 0.98）；
-- 66–78 s：减速归零；78–90 s 重复；
-- 同一配置：nav 下 δ 以 0.0017 rad/s 左漂、大 Yaw ≈0；cruise 下 0.60 rad/s 巡航 + bug 叠加；
-- 右摇杆 0.15/0.5 Hz 摆头时，0.5 Hz 分量 0.428 rad/s 叠加在 bug 速度上（"能控但叠加"）。
+180 s 实测（`configs/fidelity/bug1_carrier_bias.yaml`，`--realism-seed 789` 一次代表）：
+- 0–30 s：δ≈0.014，大 Yaw ≈0（静止锁存）；
+- 30–40 s：δ 开始增长；40–50 s δ→0.16、V→0.26 rad/s；
+- 50–60 s：δ→0.39、V→1.3；60–70 s：δ→0.67、V→2.46；
+- 70–72 s：δ→0.88（软限位 δ≈0.8889），V≈2.5；
+- 72–76 s：到限位后才恢复（V 峰值≈2.8，dwell≈4–5 s）；80 s 后进入下一轮，180 s 内约 4 个循环。
+
+验收（repo HIL，180 s）：seed 789：δmax 0.8887、72.0 s 到 0.885、76.38 s 恢复、无提前、pass；
+seed 123：δmax 0.8882、72.18 s、76.12 s、无提前、pass。bench 台架另验 seed 456 与 0.3 ms 负载，
+四组均 pass（见 `/home/shm-white/servo_bench/REPORT.md`）。
+
+模式与摇杆（repo HIL）：nav（`--preset off --realism ... --start-mode nav`）3 s 后 max|V|=0.0079 rad/s；
+cruise 5–20 s 均值 0.5995 rad/s（≈0.6 巡航基速），60–90 s 均值 1.755（0.6 + bug 叠加）；
+右摇杆叠加沿用 bench 回归（0.5 Hz 头部角速度幅值约 0.217 rad/s）。
+
+> 旧版在 δ≈0.4–0.6 提前恢复，根因是 1 kHz 植物/500 Hz 反馈被 4 ms 批量墙钟节拍 + 上电随机常偏
+> 共同触发了低速锁存/重播种分支；改为逐 1 ms 节拍、头部上电常偏标定 + 有界温漂后，首轮稳定到软限位。
 
 单独注入 head yaw 估计漂移 / 小 Yaw 编码器零漂 / chassis 零偏 都复现不出该规律；
 大 Yaw 方向反接是错误复现，已彻底删除。

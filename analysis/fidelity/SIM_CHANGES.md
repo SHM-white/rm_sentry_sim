@@ -39,3 +39,13 @@
 | timeline，12 s / 2400 行 | mode：2.605 s NAV、2.760 s MANUAL；4.005 s spin=true、6.010 s yaw=−0.8、8.010 s yaw=0、10.010 s spin=false；5.9 s chassis_wz=+4.730154 rad/s，11.9 s 约 −0.000018 rad/s |
 
 编码器场景的闭环补偿使 small 物理角也移动，未出现“物理角基本不动、编码观测增加完整 0.12 rad”的预想；新增观测能区分注入与闭环响应。默认路径通过运行与量级检查，未与修改前版本做逐位数据对照。未增加测试/运行 verify_all、lint/format 或 git commit；未修改并行任务的 `DRIFT_MECHANISM.md`。
+
+## 2026-12-12 追加（仿真保真度校准）
+
+- `ImuRealism.gyro_z_bias_ramp_max_rad_s`（默认 0）：>0 时 raw gyro z 温漂线性增长到该幅度后饱和；
+  0 保留旧版无限线性温漂。适用于 carrier/chassis/head 的 `gyro_z_bias_rad_s + ramp` 注入。
+- `ImuRealism.gyro_turn_on_bias_scale`（默认 1）：上电随机常偏的保留比例；0 = 认为传感器侧已做上电
+  零偏补偿，只保留噪声/慢漂；配置里 `head_imu.gyro_turn_on_bias_scale: 0` 用于现象1校准。
+- `run_hil.py --realism-seed N`：覆盖 realism RNG seed（不同 seed 复现验收用）。
+- `run_hil.py --pace-steps {1,2,4}`（默认 1）：每几个 1 ms 植物步做一次墙钟对齐；默认逐 1 ms 对齐，
+  避免 500/250 Hz 反馈被 4 ms 批量投递造成固件输入突发。

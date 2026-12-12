@@ -211,6 +211,9 @@ def main() -> int:
     parser.add_argument("--realism", type=Path)
     parser.add_argument("--realism-scale", type=float, default=1.0,
                         help="Multiply YAML scale; only used with --realism; enabled=false and scale=0 stay disabled")
+    parser.add_argument("--realism-seed", type=int, default=None, help="Override the realism RNG seed")
+    parser.add_argument("--pace-steps", type=int, choices=(1, 2, 4), default=1,
+                        help="Plant steps per wall-clock deadline; 1 avoids 500/250 Hz feedback bursts")
     parser.add_argument("--preset", choices=PRESET_CHOICES, default=None,
                         help="复现预设；也可用环境变量 SIM_PRESET（start.sh 直接继承）")
     parser.add_argument("--traj", choices=["fixed", "sine", "rect", "orbit"], default="rect")
@@ -249,6 +252,8 @@ def main() -> int:
             parser.error("--realism requires sim/realism.py, which is not installed")
         from realism import load_realism_config
         bridge_options["realism"] = load_realism_config(args.realism, scale=args.realism_scale)
+        if args.realism_seed is not None:
+            bridge_options["realism"].seed = int(args.realism_seed)
 
     gimbal_exe = PROJECT_ROOT / "build_fw" / "sentry_gimbal" / "zephyr" / "zephyr.exe"
     chassis_exe = PROJECT_ROOT / "build_fw" / "sentry_chassis" / "zephyr" / "zephyr.exe"
@@ -644,7 +649,7 @@ def main() -> int:
                 )
 
             # Keep wall-clock pacing in 4 ms chunks so CAN/IMU feedback (20 ms timeout) never starves
-            if step_idx % 4 == 0:
+            if step_idx % args.pace_steps == 0:
                 target_wall = wall_t0 + data.time
                 now_wall = time.monotonic()
                 if target_wall > now_wall:

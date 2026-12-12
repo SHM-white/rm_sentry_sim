@@ -69,6 +69,10 @@ class ImuRealism:
     gyro_z_bias_rad_s: float = 0.0
     gyro_z_bias_ramp_rad_s2: float = 0.0
     gyro_z_bias_ramp_delay_s: float = 0.0
+    # 0 保留旧版无限线性温漂；>0 时温漂在 ±该幅度处饱和（分钟级温升后恒温）
+    gyro_z_bias_ramp_max_rad_s: float = 0.0
+    # 上电随机常偏的保留比例；0 = 认为传感器侧已做上电零偏补偿（只留噪声/慢漂）
+    gyro_turn_on_bias_scale: float = 1.0
 
 
 @dataclass

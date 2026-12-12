@@ -279,9 +279,9 @@ class CanImuHwBridge:
                 "accel_rw": RandomWalk(self.realism_rng, np.full(3, cfg.accel_bias_rw_m_s2_sqrt_s * s)),
                 "instability": self.realism_rng.normal(0, cfg.gyro_bias_instability_rad_s * s, size=3),
             }
-        self.head_gyro_bias *= s
-        self.car_gyro_bias *= s
-        self.ch_gyro_bias *= s
+        self.head_gyro_bias *= s * c.head_imu.gyro_turn_on_bias_scale
+        self.car_gyro_bias *= s * (c.carrier_imu or c.body_imu).gyro_turn_on_bias_scale
+        self.ch_gyro_bias *= s * (c.chassis_imu or c.body_imu).gyro_turn_on_bias_scale
         self._pitch_backlash_half *= s
         self._cmd_delay_ticks = int(math.ceil(self._cmd_delay_ticks * s))
         self._pitch_mit_q = deque(
@@ -499,7 +499,10 @@ class CanImuHwBridge:
             # Inject raw sensor-local z bias after mounting errors, before wire
             # quantization. Constant bias can be removed by firmware boot calibration.
             warm_t = max(0.0, self._realism_imu_time - cfg.gyro_z_bias_ramp_delay_s)
-            gyro[2] += c.scale * (cfg.gyro_z_bias_rad_s + cfg.gyro_z_bias_ramp_rad_s2 * warm_t)
+            ramp = cfg.gyro_z_bias_ramp_rad_s2 * warm_t
+            if cfg.gyro_z_bias_ramp_max_rad_s > 0.0:
+                ramp = _clamp(ramp, -cfg.gyro_z_bias_ramp_max_rad_s, cfg.gyro_z_bias_ramp_max_rad_s)
+            gyro[2] += c.scale * (cfg.gyro_z_bias_rad_s + ramp)
         accel = state["rotation"] @ accel + state["accel_rw"].step(dt)
         # Bias states advance every publish tick, even if acquisition is missed.
         valid = not self._realism_drop(cfg.sample_jitter_ms / 2.0)
