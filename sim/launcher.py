@@ -33,7 +33,7 @@ BUILD_FW = PROJECT_ROOT / "build_fw"
 META_FILE = BUILD_FW / "firmware_meta.json"
 PREFS_FILE = BUILD_FW / "launcher_prefs.json"
 
-PREFS_VERSION = 2
+PREFS_VERSION = 4
 
 # (key, display_label, hil_preset, realism_rel_path_for_preset_off)
 REALISM_PROFILES: list[tuple[str, str, str, str | None]] = [
@@ -63,6 +63,17 @@ VISION_DURATIONS: list[tuple[int, str]] = [
     (60, "60s 长时间评测"),
 ]
 
+CAMERA_FPS_OPTIONS: list[tuple[int, str]] = [
+    (100, "100 Hz (推荐，高速自瞄)"),
+    (60, "60 Hz (均衡)"),
+    (30, "30 Hz (节能/兼容)"),
+]
+
+YOLO_MODEL_OPTIONS: list[tuple[str, str, str]] = [
+    ("yolov8", "assets/yolov8.xml", "YOLOv8 416 INT8 (推荐，高速高精度)"),
+    ("yolov5", "assets/yolov5.xml", "YOLOv5 640 FP16 (通用)"),
+]
+
 
 def _git_info(ref: str) -> tuple[str, str]:
     """Return (full_sha, 'short_sha subject') for a skywalker_code ref (read-only)."""
@@ -88,6 +99,17 @@ def _git_info(ref: str) -> tuple[str, str]:
 
 
 def _default_fw_ref() -> str:
+    if SKYWALKER_CODE.is_dir():
+        try:
+            status = subprocess.check_output(
+                ["git", "-C", str(SKYWALKER_CODE), "status", "--porcelain", "--untracked-files=no"],
+                stderr=subprocess.DEVNULL,
+                env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
+            )
+            if status.strip():
+                return "worktree"
+        except (OSError, subprocess.CalledProcessError):
+            pass
     return "dev" if _git_info("dev")[0] else "main"
 
 
@@ -104,6 +126,8 @@ def _make_default_prefs() -> dict[str, Any]:
         "target_dist": 3.2,
         "target_omega": 3.0,
         "vision_duration": 0,
+        "camera_fps": 100,
+        "yolo_profile": "yolov8",
         "show_3d_viewer": True,
         "show_vision_gui": True,
         "enable_omniscope": False,
@@ -175,7 +199,10 @@ def _needs_autoaim_build(sim_type: str) -> tuple[bool, str]:
     if sim_type != "vision_hil":
         return False, ""
     if _autoaim_binary_exists():
-        return False, "自瞄程序已就绪"
+        cache = AUTOAIM_ROOT / "build" / "CMakeCache.txt"
+        if cache.is_file() and "CMAKE_BUILD_TYPE:STRING=Release" in cache.read_text().splitlines():
+            return False, "自瞄程序已就绪 (Release)"
+        return True, "将重新配置并编译 RM2026-AutoAim (Release)"
     if AUTOAIM_ROOT.is_dir():
         return True, "未找到 auto_aim_debug_mpc，将自动编译 RM2026-AutoAim"
     return True, f"未找到 RM2026-AutoAim 仓库 ({AUTOAIM_ROOT})"
@@ -190,8 +217,7 @@ def _load_prefs() -> dict[str, Any]:
                 if int(saved.get("prefs_version", 1)) >= PREFS_VERSION:
                     prefs.update(saved)
                 else:
-                    # Upgrade legacy v1 prefs to v2 full vision closed-loop defaults,
-                    # preserving only a valid model choice if it still exists.
+                    # Apply current defaults while keeping a valid robot model selection.
                     model_rel = saved.get("model_path")
                     if isinstance(model_rel, str) and (PROJECT_ROOT / model_rel).is_file():
                         prefs["model_path"] = model_rel
@@ -203,6 +229,11 @@ def _load_prefs() -> dict[str, Any]:
         prefs["realism_profile"] = "gimbal_real"
     if prefs.get("fw_ref") not in ("main", "dev", "worktree"):
         prefs["fw_ref"] = _default_fw_ref()
+    if prefs.get("camera_fps") not in dict(CAMERA_FPS_OPTIONS):
+        prefs["camera_fps"] = 100
+    yolo_profile = prefs.get("yolo_profile")
+    if not isinstance(yolo_profile, str) or yolo_profile not in {k for k, _, _ in YOLO_MODEL_OPTIONS}:
+        prefs["yolo_profile"] = "yolov8"
     prefs["prefs_version"] = PREFS_VERSION
     return prefs
 
@@ -227,13 +258,12 @@ def _build_cmd(sim_type: str, fw_ref: str, force_rebuild: bool) -> list[str]:
 
 
 def _autoaim_build_cmds() -> list[list[str]]:
-    cmds: list[list[str]] = []
     build_dir = AUTOAIM_ROOT / "build"
-    if not (build_dir / "CMakeCache.txt").is_file():
-        cmds.append(["cmake", "-S", str(AUTOAIM_ROOT), "-B", str(build_dir)])
     jobs = str(max(1, os.cpu_count() or 4))
-    cmds.append(["cmake", "--build", str(build_dir), "--target", "auto_aim_debug_mpc", f"-j{jobs}"])
-    return cmds
+    return [
+        ["cmake", "-S", str(AUTOAIM_ROOT), "-B", str(build_dir), "-DCMAKE_BUILD_TYPE=Release"],
+        ["cmake", "--build", str(build_dir), "--config", "Release", "--target", "auto_aim_debug_mpc", f"-j{jobs}"],
+    ]
 
 
 def _available_models() -> list[tuple[str, str]]:
@@ -273,6 +303,11 @@ def _run_cmd(prefs: dict[str, Any], from_gui: bool, has_display: bool) -> list[s
         realism_arg = str(PROJECT_ROOT / realism_rel) if realism_rel else "none"
         show_3d = bool(prefs.get("show_3d_viewer", True)) and has_display
         show_vis_gui = bool(prefs.get("show_vision_gui", True)) and has_display
+        yolo_profile = prefs.get("yolo_profile", "yolov8")
+        yolo_name, yolo_model, _ = next(
+            (option for option in YOLO_MODEL_OPTIONS if option[0] == yolo_profile),
+            YOLO_MODEL_OPTIONS[0],
+        )
         cmd = [
             py,
             str(PROJECT_ROOT / "sim" / "run_vision_loop.py"),
@@ -286,6 +321,9 @@ def _run_cmd(prefs: dict[str, Any], from_gui: bool, has_display: bool) -> list[s
             "--target-omega", str(float(prefs.get("target_omega", 3.0))),
             "--delay-ms", str(int(prefs.get("delay_ms", 10))),
             "--duration", str(float(prefs.get("vision_duration", 0))),
+            "--camera-fps", str(int(prefs.get("camera_fps", 100))),
+            "--yolo-name", yolo_name,
+            "--yolo-model", yolo_model,
             "--autoaim-bin", str(AUTOAIM_BIN),
             "--autoaim-config", str(AUTOAIM_CONFIG),
             "--no-headless" if show_3d else "--headless",
@@ -418,6 +456,8 @@ def _run_gui() -> int:
     target_dist_var = tk.StringVar(value=f"{float(prefs.get('target_dist', 3.2)):.1f}")
     target_omega_var = tk.StringVar(value=f"{float(prefs.get('target_omega', 3.0)):.1f}")
     vision_dur_var = tk.IntVar(value=int(prefs.get("vision_duration", 0)))
+    camera_fps_var = tk.IntVar(value=int(prefs["camera_fps"]))
+    yolo_var = tk.StringVar(value=str(prefs["yolo_profile"]))
     show_3d_var = tk.BooleanVar(value=bool(prefs.get("show_3d_viewer", True)))
     show_vis_gui_var = tk.BooleanVar(value=bool(prefs.get("show_vision_gui", True)))
     omniscope_var = tk.BooleanVar(value=bool(prefs.get("enable_omniscope", False)))
@@ -559,6 +599,18 @@ def _run_gui() -> int:
     for dur_val, dur_lbl in VISION_DURATIONS:
         ttk.Radiobutton(v_row3, text=dur_lbl, value=dur_val, variable=vision_dur_var).pack(side="left", padx=4)
 
+    fps_row = ttk.Frame(vision_sub)
+    fps_row.pack(fill="x", pady=2)
+    ttk.Label(fps_row, text="相机帧率：").pack(side="left")
+    for fps, label in CAMERA_FPS_OPTIONS:
+        ttk.Radiobutton(fps_row, text=label, value=fps, variable=camera_fps_var).pack(side="left", padx=4)
+
+    yolo_row = ttk.Frame(vision_sub)
+    yolo_row.pack(fill="x", pady=2)
+    ttk.Label(yolo_row, text="检测模型：").pack(side="left")
+    for key, _, label in YOLO_MODEL_OPTIONS:
+        ttk.Radiobutton(yolo_row, text=label, value=key, variable=yolo_var).pack(side="left", padx=4)
+
     v_row4 = ttk.Frame(vision_sub)
     v_row4.pack(fill="x", pady=(3, 0))
     ttk.Checkbutton(v_row4, text="MuJoCo 3D 视图", variable=show_3d_var).pack(side="left", padx=(0, 10))
@@ -656,6 +708,8 @@ def _run_gui() -> int:
             "target_dist": _safe_float(target_dist_var.get(), 3.2, 1.0, 15.0),
             "target_omega": _safe_float(target_omega_var.get(), 3.0, 0.0, 15.0),
             "vision_duration": int(vision_dur_var.get()),
+            "camera_fps": camera_fps_var.get(),
+            "yolo_profile": yolo_var.get(),
             "show_3d_viewer": bool(show_3d_var.get()),
             "show_vision_gui": bool(show_vis_gui_var.get()),
             "enable_omniscope": bool(omniscope_var.get()),
@@ -687,6 +741,8 @@ def _run_gui() -> int:
         target_dist_var.set(f"{d['target_dist']:.1f}")
         target_omega_var.set(f"{d['target_omega']:.1f}")
         vision_dur_var.set(int(d["vision_duration"]))
+        camera_fps_var.set(d["camera_fps"])
+        yolo_var.set(d["yolo_profile"])
         show_3d_var.set(bool(d["show_3d_viewer"]))
         show_vis_gui_var.set(bool(d["show_vision_gui"]))
         omniscope_var.set(bool(d["enable_omniscope"]))
@@ -1014,11 +1070,13 @@ def _run_tui() -> int:
     if _hil_binaries_exist() and meta:
         print(f"当前已编译 HIL 固件: {meta.get('ref', '?')} @ {meta.get('sha', '?')}")
     mode_desc = {
-        "vision_hil": f"全套视觉闭环 (靶车={prefs['target_mode']}/{prefs['target_color']}, 逼真度={prefs['realism_profile']})",
+        "vision_hil": (f"全套视觉闭环 (靶车={prefs['target_mode']}/{prefs['target_color']}, "
+                       f"相机={prefs['camera_fps']} Hz, 模型={prefs['yolo_profile']}, "
+                       f"逼真度={prefs['realism_profile']})"),
         "hil": f"双板 HIL (档位={prefs['hil_mode']}, 逼真度={prefs['realism_profile']})",
         "sim": f"直连 C++ (模式={prefs['sim_mode']})",
     }.get(prefs["sim_type"], prefs["sim_type"])
-    print(f"当前已保存配置: {mode_desc} | 固件={prefs['fw_ref']} | 模型={prefs['model_path']}")
+    print(f"当前已保存配置: {mode_desc} | 固件={prefs['fw_ref']} | 机器人模型={prefs['model_path']}")
 
     quick = _ask_choice(
         "启动方式:",
@@ -1074,6 +1132,10 @@ def _run_tui() -> int:
             if cur_dur not in {k for k, _ in dur_opts}:
                 cur_dur = "20" if not has_display else "0"
             prefs["vision_duration"] = int(_ask_choice("7) 选择运行时长:", dur_opts, cur_dur))
+            fps_opts = [(str(fps), label) for fps, label in CAMERA_FPS_OPTIONS]
+            prefs["camera_fps"] = int(_ask_choice("8) 选择相机帧率:", fps_opts, str(prefs["camera_fps"])))
+            yolo_opts = [(key, label) for key, _, label in YOLO_MODEL_OPTIONS]
+            prefs["yolo_profile"] = _ask_choice("9) 选择检测模型:", yolo_opts, str(prefs["yolo_profile"]))
         elif prefs["sim_type"] == "hil":
             prefs["hil_mode"] = _ask_choice(
                 "5) 选择 HIL 启动档位:",

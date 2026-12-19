@@ -27,7 +27,8 @@ import tty
 from pathlib import Path
 from typing import Any
 
-if "--camera-stream" in sys.argv and sys.platform == "linux":
+# Spawn reimports this module before invoking the renderer worker.
+if __name__ == "__mp_main__" and "--camera-stream" in sys.argv and sys.platform == "linux":
     os.environ.setdefault("MUJOCO_GL", "egl")
 
 import mujoco
@@ -243,7 +244,7 @@ def main() -> int:
     vision.add_argument("--target-dist", type=float, default=3.2)
     vision.add_argument("--target-omega", type=float, default=3.0)
     vision.add_argument("--camera-stream", action="store_true")
-    vision.add_argument("--camera-fps", type=float, default=30.0)
+    vision.add_argument("--camera-fps", type=float, default=100.0)
     vision.add_argument("--camera-socket", default="/tmp/rm_sentry_cam.sock")
     vision.add_argument("--camera-width", type=int, default=1440)
     vision.add_argument("--camera-height", type=int, default=1080)
@@ -356,7 +357,9 @@ def main() -> int:
             socket_path=args.camera_socket, bullet_speed=args.bullet_speed,
             yolo_name=args.yolo_name, model_path=args.yolo_model)
     if args.camera_stream:
-        camera_period = max(1, int(round(1000 / args.camera_fps)))
+        # Keep fractional ticks so 60 and 30 Hz maintain their requested average.
+        camera_period = max(1.0, 1000 / args.camera_fps)
+        next_camera_step = camera_period
         if target is not None:
             tracking = target_scene.TrackingStats(model, args.camera_width, args.camera_height)
 
@@ -659,12 +662,13 @@ def main() -> int:
             from camera_server import SimCameraServer
 
             camera = SimCameraServer(model, width=args.camera_width, height=args.camera_height,
-                                     socket_path=args.camera_socket, pixel_noise_std=args.camera_noise)
+                                     socket_path=args.camera_socket, pixel_noise_std=args.camera_noise,
+                                     model_path=args.model)
             # Exclude GL context creation from the first absolute pacing deadline.
             run_start = wall_t0 = time.monotonic()
             last_feedback_wall = wall_t0 - 0.002
-        while running:
-            if viewer is not None and not viewer.is_running():
+        while True:
+            if not running or (viewer is not None and not viewer.is_running()):
                 break
             if gimbal_proc.poll() is not None or chassis_proc.poll() is not None:
                 print(
@@ -696,36 +700,48 @@ def main() -> int:
                 wall_t0 = time.monotonic() - data.time
                 continue
 
-            # 1000 Hz physics & CAN/IMU hardware loop
-            # Catch up physics with the previously held command. Only the
-            # current step consumes new commands; wall-clock firmware must not
-            # receive a burst of historical 500/250 Hz sensor packets.
-            current_step = time.monotonic() - (wall_t0 + data.time) < 0.002
-            if fw_clock is not None or current_step:
+            if fw_clock is None:
+                # Hold the previous command while catching up to wall time.
+                current_step = time.monotonic() - (wall_t0 + data.time) < 0.002
+                if current_step:
+                    hw.poll_can_commands()
+            else:
+                # Latch commands before both boards advance alongside the plant.
                 hw.poll_can_commands()
-            if fw_clock is not None:
                 clock_time = (step_idx + 1) * 0.001
-                ib_bridge.step(clock_time)
-                vision_bridge.step(clock_time)
-                # Both boards consume the previous sensor sample while the
-                # plant integrates its held command. No new sample is exposed
-                # until all three have completed this millisecond.
                 fw_clock.start_step(clock_time)
+
+            # 1000 Hz actuator, target and physics updates
             hw.apply_controls(0.001)
             if target is not None:
                 target.step(data, data.time + model.opt.timestep)
             mujoco.mj_step(model, data)
             step_idx += 1
-            if fw_clock is not None:
-                fw_clock.finish_step()
 
+            camera_due = camera is not None and step_idx >= next_camera_step
             if target is not None:
                 step_start = data.time - model.opt.timestep
                 for _ in range(hw.pop_released_shots()):
                     ballistics.spawn_from_muzzle(data, muzzle_id, step_start)
-                poses = target.get_panel_world_poses(data)
-                ballistics.step(model.opt.timestep, step_start, poses)
+                has_active = ballistics.has_active
+                if has_active or (camera_due and tracking is not None):
+                    poses = target.get_panel_world_poses(data)
+                if has_active or ballistics._impacts:
+                    ballistics.step(model.opt.timestep, step_start, poses if has_active else [])
                 ballistics.sync_mocap(data)
+
+            if step_idx % 5 == 0 or step_idx % 33 == 0:
+                hq = data.sensordata[hw.s_head_quat[0] : hw.s_head_quat[1]]
+                _, head_pitch, head_yaw = _quat_to_euler_zyx(hq)
+
+            if camera_due:
+                next_camera_step += camera_period
+                if tracking is not None:
+                    tracking.observe(data, poses)
+                camera.render_and_publish(data)
+
+            if fw_clock is not None:
+                fw_clock.finish_step()
 
             # 500 Hz CAN/IMU feedback to both Zephyr processes
             if step_idx % 2 == 0:
@@ -756,12 +772,9 @@ def main() -> int:
                 ib_bridge.step(clock_time)
                 vision_bridge.step(clock_time)
 
-            hq = data.sensordata[hw.s_head_quat[0] : hw.s_head_quat[1]]
-            hg = data.sensordata[hw.s_head_gyro[0] : hw.s_head_gyro[1]]
-            _, head_pitch, head_yaw = _quat_to_euler_zyx(hq)
-
             # 200 Hz UDP telemetry
             if step_idx % 5 == 0:
+                hg = data.sensordata[hw.s_head_gyro[0] : hw.s_head_gyro[1]]
                 telemetry.publish(
                     {
                         "t": float(data.time),
@@ -806,11 +819,6 @@ def main() -> int:
 
             if args.diagnostic_stall_ms and step_idx % 33 == 0:
                 time.sleep(args.diagnostic_stall_ms / 1000)
-
-            if camera is not None and step_idx % camera_period == 0:
-                if tracking is not None:
-                    tracking.observe(data, poses)
-                camera.render_and_publish(data)
 
             # Absolute deadlines; never hide an overrun by resetting the clock.
             if step_idx % args.pace_steps == 0:

@@ -247,7 +247,6 @@ static void sim_uart_rx_thread(void *arg1, void *arg2, void *arg3)
 	struct sim_uart_async_data *data = dev->data;
 
 	for (;;) {
-		bool got_any = false;
 		int fd = sim_uart_ensure_open(dev);
 
 		if (fd >= 0) {
@@ -272,7 +271,6 @@ static void sim_uart_rx_thread(void *arg1, void *arg2, void *arg3)
 				if (n <= 0) {
 					break;
 				}
-				got_any = true;
 
 				bool rotated = false;
 				bool disabled = false;
@@ -338,7 +336,7 @@ static void sim_uart_rx_thread(void *arg1, void *arg2, void *arg3)
 			}
 		}
 
-		k_sleep(got_any ? K_USEC(500) : K_MSEC(1));
+		k_sleep(K_MSEC(1));
 	}
 }
 #endif /* CONFIG_UART_ASYNC_API */

@@ -182,16 +182,18 @@ class TargetCarController:
         data.mocap_pos[self.mocap_id] = (self.dist, y, self.base_z)
         data.mocap_quat[self.mocap_id] = (math.cos(yaw / 2), 0, 0, math.sin(yaw / 2))
 
-    def get_panel_world_poses(self, data) -> list[dict]:
+    def get_panel_world_poses(self, data, include_corners: bool = False) -> list[dict]:
         """Read body transforms after mj_step or mj_forward."""
         poses = []
         for k, bid in enumerate(self.panel_ids):
             center = data.xpos[bid].copy()
             rotation = data.xmat[bid].reshape(3, 3).copy()
-            poses.append(dict(panel_id=k, center_world=center, R_panel2world=rotation,
-                              corners_world=center + CORNERS @ rotation.T,
-                              half_extents_lightbar=(0.015, 0.0675, 0.028),
-                              half_extents_plate=(0.015, 0.070, 0.0625)))
+            pose = dict(panel_id=k, center_world=center, R_panel2world=rotation,
+                        half_extents_lightbar=(0.015, 0.0675, 0.028),
+                        half_extents_plate=(0.015, 0.070, 0.0625))
+            if include_corners:
+                pose["corners_world"] = center + CORNERS @ rotation.T
+            poses.append(pose)
         return poses
 
 
@@ -228,12 +230,14 @@ def write_autoaim_sim_config(calib, output_path, *, template_path=TEMPLATE, enem
     config.update(enemy_color=enemy_color, yolo_name=yolo_name, device=device,
                   min_confidence=0.6, use_traditional=True, threshold=120, auto_fire=True,
                   yaw_offset=0.0, pitch_offset=0.0,
-                  high_speed_delay_time=0.04, low_speed_delay_time=0.04,
+                  high_speed_delay_time=0.025, low_speed_delay_time=0.025,
                   camera_name="sim_socket",
                   sim_camera_socket=str(socket_path), com_port=str(com_port),
                   default_bullet_speed=bullet_speed, fire_thresh=0.012,
                   max_yaw_acc=30, max_pitch_acc=30)
     config[f"{yolo_name}_model_path"] = str(model_path)
+    if yolo_name == "yolov8":
+        config["class_num"] = 2
     # hw_bridge reserves local UDP 15000..15031 for Zephyr HIL; move OmniScope control off 15000.
     rl = config.get("remote_logger")
     if isinstance(rl, dict):

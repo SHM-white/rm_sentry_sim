@@ -70,14 +70,11 @@ static void sim_can_rx_thread(void *arg1, void *arg2, void *arg3)
 	struct sim_can_packet pkt;
 
 	for (;;) {
-		int got_any = 0;
-
 		for (;;) {
 			int n = sim_udp_recv_nonblock(data->rx_fd, &pkt, (int)sizeof(pkt));
 			if (n <= 0) {
 				break;
 			}
-			got_any = 1;
 			if (n != (int)sizeof(pkt)) {
 				continue;
 			}
@@ -106,7 +103,7 @@ static void sim_can_rx_thread(void *arg1, void *arg2, void *arg3)
 			k_mutex_unlock(&data->mtx);
 		}
 
-		k_sleep(got_any ? K_USEC(500) : K_MSEC(1));
+		k_sleep(K_MSEC(1));
 	}
 }
 

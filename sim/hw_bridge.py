@@ -27,6 +27,7 @@ else:
     from realism import Backlash, FirstOrderLag, RandomWalk, RealismConfig, Stiction
 
 
+_CAN_PKT = struct.Struct("<BBBBI8sI")
 TWO_PI = 2.0 * math.pi
 WHEEL_GEAR_RATIO = 3591.0 / 187.0
 
@@ -342,6 +343,8 @@ class CanImuHwBridge:
         if self.realism is None or lsb <= 0:
             return value
         step = lsb / max(self.realism.scale, 1e-6)
+        if isinstance(value, (int, float)):
+            return round(value / step) * step
         return np.round(value / step) * step
 
     def _encoder_zero_drift(self, cfg) -> float:
@@ -361,9 +364,9 @@ class CanImuHwBridge:
                 pkt, _ = self.sock.recvfrom(64)
             except (BlockingIOError, OSError):
                 break
-            if len(pkt) != 20:
+            if len(pkt) != _CAN_PKT.size:
                 continue
-            board_id, bus_id, dlc, _flags, can_id, raw, _seq = struct.unpack("<BBBBI8sI", pkt)
+            board_id, bus_id, dlc, _flags, can_id, raw, _seq = _CAN_PKT.unpack(pkt)
             self.can_rx_count += 1
             if dlc > 8:
                 continue
@@ -650,7 +653,7 @@ class CanImuHwBridge:
         if not self._feedback_transmit:
             return False
         self.tx_seq += 1
-        pkt = struct.pack("<BBBBI8sI", board_id, bus_id, len(payload), 0, can_id, payload.ljust(8, b"\x00"), self.tx_seq)
+        pkt = _CAN_PKT.pack(board_id, bus_id, len(payload), 0, can_id, payload.ljust(8, b"\x00"), self.tx_seq)
         try:
             self.sock.sendto(pkt, ("127.0.0.1", dst_port))
             self.can_tx_count += 1
@@ -669,9 +672,9 @@ class CanImuHwBridge:
                 break
             except OSError:
                 break
-            if len(pkt) != 20:
+            if len(pkt) != _CAN_PKT.size:
                 continue
-            board_id, bus_id, dlc, _flags, can_id, raw, _seq = struct.unpack("<BBBBI8sI", pkt)
+            board_id, bus_id, dlc, _flags, can_id, raw, _seq = _CAN_PKT.unpack(pkt)
             data = raw[:dlc]
             self.can_rx_count += 1
 

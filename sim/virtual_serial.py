@@ -140,6 +140,7 @@ class VirtualSerialBridge:
         sel.register(self._mcu_master, selectors.EVENT_READ, data="mcu")
         sel.register(self._mpc_master, selectors.EVENT_READ, data="mpc")
 
+        write_stalled = False
         try:
             while not self._stop.is_set():
                 now = time.monotonic()
@@ -148,7 +149,10 @@ class VirtualSerialBridge:
                     next_due = self._mpc_to_mcu[0][0]
                 if self._mcu_to_mpc and (next_due is None or self._mcu_to_mpc[0][0] < next_due):
                     next_due = self._mcu_to_mpc[0][0]
-                timeout = 0.02 if next_due is None else max(0.0005, min(next_due - now, 0.02))
+                if write_stalled and next_due is not None and next_due <= now:
+                    timeout = 0.01
+                else:
+                    timeout = 0.02 if next_due is None else max(0.0005, min(next_due - now, 0.02))
 
                 events = sel.select(timeout=timeout)
                 now = time.monotonic()
@@ -170,8 +174,9 @@ class VirtualSerialBridge:
                     else:
                         self._enqueue(False, now + tx_delay, chunk)
 
-                self._flush_queue(self._mpc_to_mcu, self._mcu_master, now, is_rx=True)
-                self._flush_queue(self._mcu_to_mpc, self._mpc_master, now, is_rx=False)
+                mcu_stalled = self._flush_queue(self._mpc_to_mcu, self._mcu_master, now, is_rx=True)
+                mpc_stalled = self._flush_queue(self._mcu_to_mpc, self._mpc_master, now, is_rx=False)
+                write_stalled = mcu_stalled or mpc_stalled
         finally:
             sel.close()
 
@@ -181,7 +186,7 @@ class VirtualSerialBridge:
         dst_fd: int,
         now: float,
         is_rx: bool,
-    ) -> None:
+    ) -> bool:
         while queue and queue[0][0] <= now:
             deliver_t, payload = queue[0]
             try:
@@ -199,13 +204,14 @@ class VirtualSerialBridge:
                     break
                 queue.popleft()
             except BlockingIOError:
-                break
+                return True
             except OSError:
                 _, dropped = queue.popleft()
                 if is_rx:
                     self._mpc_to_mcu_bytes -= len(dropped)
                 else:
                     self._mcu_to_mpc_bytes -= len(dropped)
+        return False
 
     def close(self) -> None:
         if self._stop.is_set():
