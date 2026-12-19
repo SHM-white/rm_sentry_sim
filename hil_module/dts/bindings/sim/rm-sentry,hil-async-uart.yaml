@@ -1,0 +1,11 @@
+description: rm_sentry_sim simulated async TTY UART for MuJoCo HIL on native_sim
+
+compatible: "rm-sentry,hil-async-uart"
+
+include: uart-controller.yaml
+
+properties:
+  serial-port:
+    type: string
+    required: true
+    description: Host PTY path connected to the simulated diagnostic serial bridge

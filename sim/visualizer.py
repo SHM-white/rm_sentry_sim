@@ -8,6 +8,7 @@ Draws in viewer.user_scn:
      plus a live indicator ray turning red when approaching the soft limit margin.
   3. Chassis heading dial ring (360-deg circle with 30-deg/90-deg ticks & forward arrow).
   4. Target 3D sphere + reference sightline along (target_yaw, target_pitch).
+  5. Competition ball trails and fading impact markers.
 """
 
 from __future__ import annotations
@@ -27,6 +28,11 @@ import numpy as np
 
 
 _MAT_IDENTITY = np.eye(3, dtype=np.float64).ravel()
+_IMPACT_COLORS = {
+    "plate": (0.15, 1.0, 0.35),
+    "chassis": (1.0, 0.58, 0.12),
+    "miss": (1.0, 0.22, 0.22),
+}
 
 
 def _add_line(
@@ -123,6 +129,7 @@ class SentryVisualizer:
         target_yaw_rad: float,
         target_pitch_rad: float,
         soft_limits_enabled: bool,
+        ballistics_state: dict | None = None,
     ) -> None:
         scn.ngeom = 0
 
@@ -231,6 +238,15 @@ class SentryVisualizer:
             sy_tip = np.array([b_pos[0] + (R_fan * 1.1) * math.cos(sy_ang), b_pos[1] + (R_fan * 1.1) * math.sin(sy_ang), z_fan])
             _add_line(scn, center, sy_tip, 0.0055, (1.0, 0.15, 0.15, 0.95) if near_limit else (0.25, 1.0, 0.45, 0.95))
 
+        if ballistics_state:
+            for p0, p1 in ballistics_state.get("trails", ()):
+                _add_line(scn, np.asarray(p0, dtype=np.float64), np.asarray(p1, dtype=np.float64),
+                          0.0035, (0.85, 1.0, 0.25, 0.85))
+            for x, y, z, kind, age in ballistics_state.get("impacts", ()):
+                rgb = _IMPACT_COLORS[kind]
+                _add_sphere(scn, np.array([x, y, z], dtype=np.float64), 0.032 - 0.014 * age,
+                            (*rgb, 0.90 * (1.0 - age)))
+
 
 class HILViewer:
     """Latest-state UDP display; OpenGL and overlay work never hold the HIL loop."""
@@ -242,6 +258,8 @@ class HILViewer:
         self.addr = None
         self.texts = None
         env = os.environ.copy()
+        # Interactive viewer always uses desktop GLFW even when HIL uses EGL offscreen.
+        env.pop("MUJOCO_GL", None)
         # Mesa's default llvmpipe pool can monopolize CPUs on WSL. These limits
         # apply only to the display process, including its small numpy workload.
         env.setdefault("LP_NUM_THREADS", "2")
@@ -268,10 +286,15 @@ class HILViewer:
     def set_texts(self, texts) -> None:
         self.texts = (int(texts[0]), int(texts[1]), texts[2], texts[3])
 
-    def publish(self, data: mujoco.MjData) -> None:
+    def publish(self, data: mujoco.MjData, ballistics_state: dict | None = None) -> None:
         if self.addr is not None:
             packet = {"t": float(data.time), "qpos": data.qpos.tolist(),
                       "qvel": data.qvel.tolist(), "texts": self.texts}
+            if data.mocap_pos.size > 0:
+                packet["mocap_pos"] = data.mocap_pos.tolist()
+                packet["mocap_quat"] = data.mocap_quat.tolist()
+            if ballistics_state is not None:
+                packet["ballistics"] = ballistics_state
             try:
                 self.sock.sendto(json.dumps(packet).encode(), self.addr)
             except BlockingIOError:
@@ -303,10 +326,16 @@ def _hil_viewer_main() -> None:
         sock.send(json.dumps({"keycode": keycode}).encode())
 
     with mj_viewer.launch_passive(model, data, key_callback=key_callback) as viewer:
-        viewer.cam.distance = 2.6
-        viewer.cam.azimuth = 135.0
-        viewer.cam.elevation = -22.0
-        viewer.cam.lookat[:] = [0.0, 0.0, 0.35]
+        if model.nmocap > 0:
+            viewer.cam.distance = 4.6
+            viewer.cam.azimuth = 142.0
+            viewer.cam.elevation = -18.0
+            viewer.cam.lookat[:] = [1.5, 0.0, 0.35]
+        else:
+            viewer.cam.distance = 2.6
+            viewer.cam.azimuth = 135.0
+            viewer.cam.elevation = -22.0
+            viewer.cam.lookat[:] = [0.0, 0.0, 0.35]
         sock.send(b'{"ready":true}')
         last_frame = time.monotonic()
         last_time = -1.0
@@ -322,6 +351,9 @@ def _hil_viewer_main() -> None:
                 state = json.loads(packet)
                 data.qpos[:] = state["qpos"]
                 data.qvel[:] = state["qvel"]
+                if "mocap_pos" in state and data.mocap_pos.size > 0:
+                    data.mocap_pos[:] = state["mocap_pos"]
+                    data.mocap_quat[:] = state["mocap_quat"]
                 data.time = state["t"]
                 mujoco.mj_forward(model, data)
                 if data.time < last_time:
@@ -333,13 +365,20 @@ def _hil_viewer_main() -> None:
                 head_yaw = math.atan2(rot[1, 0], rot[0, 0])
                 head_pitch = -math.asin(float(np.clip(rot[2, 0], -1.0, 1.0)))
                 vis.update_trail(data, data.time, float(data.sensor("head_imu_gyro").data[2]))
+                ball_state = state.get("ballistics")
                 if state["texts"]:
                     font, grid, left, right = state["texts"]
-                    viewer.set_texts((font, grid, left + "\nDisplayed delta peak",
-                                      right + f"\n{peak_delta:+.4f} rad (since reset)"))
+                    left += "\nDisplayed delta peak"
+                    right += f"\n{peak_delta:+.4f} rad (since reset)"
+                    if ball_state and "stats" in ball_state:
+                        shots, hits, chassis = ball_state["stats"]
+                        rate = (100.0 * hits / shots) if shots else 0.0
+                        left += "\nScoring (plate/shots)"
+                        right += f"\n{hits}/{shots} ({rate:.1f}%) | body {chassis}"
+                    viewer.set_texts((font, grid, left, right))
                 with viewer.lock():
                     vis.render(viewer.user_scn, data, float(data.qpos[sy_qpos]),
-                               head_yaw, head_pitch, True)
+                               head_yaw, head_pitch, True, ballistics_state=ball_state)
             viewer.sync()
             last_frame += 1 / 30
             time.sleep(max(0.0, last_frame - time.monotonic()))

@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """
-Interactive GUI & Terminal Launcher for rm_sentry_sim.
+One-Click Interactive GUI & Terminal Launcher for rm_sentry_sim.
 
-Eliminates memorizing CLI flags: choose firmware branch (main / dev / worktree),
-simulation mode (Real Zephyr HIL vs Direct C++), startup mode, TinyMPC trajectory,
-serial delay, and toggles interactively. Automatically builds/switches firmware
-when needed and manages clean start/stop lifecycle.
+Always invoked via `./start.sh` with zero CLI arguments required:
+- Defaults to the full Vision Auto-Aim Closed-Loop (Dual-Board Zephyr HIL +
+  4-armor target car + 1440x1080 auto-calibrated offscreen camera +
+  RM2026-AutoAim YOLO/MPC + real-vehicle gimbal realism + hit-rate stats).
+- Also supports standalone Dual-Board HIL (manual / TinyMPC / target car /
+  fidelity reproduction presets) and Direct C++ controller mode.
+- Automatically builds/switches firmware and RM2026-AutoAim when needed,
+  persists user preferences, and cleanly terminates child process trees.
 """
 
 from __future__ import annotations
@@ -22,27 +26,42 @@ from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SKYWALKER_CODE = Path(os.environ.get("SKYWALKER_CODE", "/home/shm-white/skywalker_ws/skywalker_code"))
+AUTOAIM_ROOT = Path(os.environ.get("RM2026_AUTOAIM", "/home/shm-white/RM2026-AutoAim"))
+AUTOAIM_BIN = AUTOAIM_ROOT / "build" / "auto_aim_debug_mpc"
+AUTOAIM_CONFIG = AUTOAIM_ROOT / "configs" / "sentry_mujoco.yaml"
 BUILD_FW = PROJECT_ROOT / "build_fw"
 META_FILE = BUILD_FW / "firmware_meta.json"
 PREFS_FILE = BUILD_FW / "launcher_prefs.json"
 
-DEFAULT_PREFS: dict[str, Any] = {
-    "sim_type": "hil",
-    "fw_ref": "main",
-    "model_path": "models/sentry_lite.xml",
-    "hil_mode": "manual",
-    "sim_mode": "mpc",
-    "with_mpc": True,
-    "traj": "rect",
-    "delay_ms": 10,
-    "spin": True,
-    "ideal": False,
-    "live_plot": False,
-    "use_panel": True,
-    "use_noise": True,
-    "fw_logs": False,
-    "force_rebuild": False,
-}
+PREFS_VERSION = 2
+
+# (key, display_label, hil_preset, realism_rel_path_for_preset_off)
+REALISM_PROFILES: list[tuple[str, str, str, str | None]] = [
+    ("gimbal_real", "实车云台逼真度（推荐，含云台噪声/摩擦/振动）", "off", "configs/realism_gimbal_real.yaml"),
+    ("standard", "标准物理仿真（基础噪声，无额外复现项）", "off", None),
+    ("repro_all", "故障复现全集（现象1零漂 + 现象2大Yaw滞后）", "all", "configs/fidelity/repro_all.yaml"),
+    ("repro_bug1", "复现现象1（carrier IMU 零偏漂移）", "bug1", "configs/fidelity/bug1_carrier_bias.yaml"),
+    ("repro_bug2", "复现现象2（大 Yaw 150ms 转矩滞后）", "bug2", "analysis/repro/configs/big_lag_only.yaml"),
+    ("repro_replay", "实车 MPC 日志回放（仅 HIL 模式）", "replay", None),
+]
+REALISM_BY_KEY = {k: (lbl, preset, rel) for k, lbl, preset, rel in REALISM_PROFILES}
+
+TARGET_MODES: list[tuple[str, str]] = [
+    ("spin", "原地小陀螺 (spin)"),
+    ("static", "静止靶车 (static)"),
+    ("strafe_spin", "平移+小陀螺 (strafe_spin)"),
+]
+
+TARGET_COLORS: list[tuple[str, str]] = [
+    ("red", "红方装甲板 (red)"),
+    ("blue", "蓝方装甲板 (blue)"),
+]
+
+VISION_DURATIONS: list[tuple[int, str]] = [
+    (0, "持续运行（手动停止）"),
+    (20, "20s 自动统计命中率"),
+    (60, "60s 长时间评测"),
+]
 
 
 def _git_info(ref: str) -> tuple[str, str]:
@@ -68,6 +87,41 @@ def _git_info(ref: str) -> tuple[str, str]:
         return "", "(引用不存在)"
 
 
+def _default_fw_ref() -> str:
+    return "dev" if _git_info("dev")[0] else "main"
+
+
+def _make_default_prefs() -> dict[str, Any]:
+    return {
+        "prefs_version": PREFS_VERSION,
+        "sim_type": "vision_hil",
+        "fw_ref": _default_fw_ref(),
+        "model_path": "models/sentry_lite.xml",
+        "realism_profile": "gimbal_real",
+        "target_car": True,
+        "target_mode": "spin",
+        "target_color": "red",
+        "target_dist": 3.2,
+        "target_omega": 3.0,
+        "vision_duration": 0,
+        "show_3d_viewer": True,
+        "show_vision_gui": True,
+        "enable_omniscope": False,
+        "hil_mode": "nav",
+        "sim_mode": "mpc",
+        "with_mpc": False,
+        "traj": "rect",
+        "delay_ms": 10,
+        "spin": True,
+        "ideal": False,
+        "live_plot": False,
+        "use_panel": True,
+        "use_noise": True,
+        "fw_logs": False,
+        "force_rebuild": False,
+    }
+
+
 def _read_built_meta() -> dict[str, Any]:
     if META_FILE.is_file():
         try:
@@ -90,57 +144,96 @@ def _sim_extension_exists() -> bool:
     return any((PROJECT_ROOT / "sim").glob("_skywalker_ctrl*.so"))
 
 
+def _autoaim_binary_exists() -> bool:
+    return AUTOAIM_BIN.is_file()
+
+
 def _needs_build(sim_type: str, fw_ref: str, force_rebuild: bool) -> tuple[bool, str]:
     if force_rebuild:
         return True, "已勾选强制重新编译"
     target_full, _ = _git_info(fw_ref)
-    if sim_type == "hil":
+    if sim_type in ("vision_hil", "hil"):
         if not _hil_binaries_exist():
             return True, "未找到已编译的双板固件"
         meta = _read_built_meta()
         built_full = str(meta.get("full_sha", ""))
         if not target_full or built_full != target_full:
             return True, f"已编译版本 ({meta.get('ref', '?')}@{meta.get('sha', '?')}) 与所选 {fw_ref} 不一致"
-        return False, "固件已是所选版本，可直接启动"
-    else:
-        if not _sim_extension_exists():
-            return True, "未找到 _skywalker_ctrl 扩展"
-        sha_file = BUILD_FW / "src" / ".git_archive_sha"
-        if fw_ref == "worktree":
-            return True, "worktree 模式将重新编译扩展"
-        cur_sha = sha_file.read_text(encoding="utf-8").strip() if sha_file.is_file() else ""
-        if not target_full or cur_sha != target_full:
-            return True, f"当前 C++ 扩展源码与所选 {fw_ref} 不一致"
-        return False, "C++ 扩展已是所选版本，可直接启动"
+        return False, "固件已是所选版本"
+    if not _sim_extension_exists():
+        return True, "未找到 _skywalker_ctrl 扩展"
+    sha_file = BUILD_FW / "src" / ".git_archive_sha"
+    if fw_ref == "worktree":
+        return True, "worktree 模式将重新编译扩展"
+    cur_sha = sha_file.read_text(encoding="utf-8").strip() if sha_file.is_file() else ""
+    if not target_full or cur_sha != target_full:
+        return True, f"当前 C++ 扩展源码与所选 {fw_ref} 不一致"
+    return False, "C++ 扩展已是所选版本"
+
+
+def _needs_autoaim_build(sim_type: str) -> tuple[bool, str]:
+    if sim_type != "vision_hil":
+        return False, ""
+    if _autoaim_binary_exists():
+        return False, "自瞄程序已就绪"
+    if AUTOAIM_ROOT.is_dir():
+        return True, "未找到 auto_aim_debug_mpc，将自动编译 RM2026-AutoAim"
+    return True, f"未找到 RM2026-AutoAim 仓库 ({AUTOAIM_ROOT})"
 
 
 def _load_prefs() -> dict[str, Any]:
-    prefs = dict(DEFAULT_PREFS)
+    prefs = _make_default_prefs()
     if PREFS_FILE.is_file():
         try:
             saved = json.loads(PREFS_FILE.read_text(encoding="utf-8"))
             if isinstance(saved, dict):
-                prefs.update(saved)
+                if int(saved.get("prefs_version", 1)) >= PREFS_VERSION:
+                    prefs.update(saved)
+                else:
+                    # Upgrade legacy v1 prefs to v2 full vision closed-loop defaults,
+                    # preserving only a valid model choice if it still exists.
+                    model_rel = saved.get("model_path")
+                    if isinstance(model_rel, str) and (PROJECT_ROOT / model_rel).is_file():
+                        prefs["model_path"] = model_rel
         except (OSError, json.JSONDecodeError):
             pass
+    if prefs.get("sim_type") not in ("vision_hil", "hil", "sim"):
+        prefs["sim_type"] = "vision_hil"
+    if prefs.get("realism_profile") not in REALISM_BY_KEY:
+        prefs["realism_profile"] = "gimbal_real"
+    if prefs.get("fw_ref") not in ("main", "dev", "worktree"):
+        prefs["fw_ref"] = _default_fw_ref()
+    prefs["prefs_version"] = PREFS_VERSION
     return prefs
 
 
 def _save_prefs(prefs: dict[str, Any]) -> None:
     try:
         BUILD_FW.mkdir(parents=True, exist_ok=True)
-        PREFS_FILE.write_text(json.dumps(prefs, indent=2, ensure_ascii=False), encoding="utf-8")
+        out = dict(prefs)
+        out["prefs_version"] = PREFS_VERSION
+        PREFS_FILE.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     except OSError:
         pass
 
 
 def _build_cmd(sim_type: str, fw_ref: str, force_rebuild: bool) -> list[str]:
-    if sim_type == "hil":
+    if sim_type in ("vision_hil", "hil"):
         cmd = ["bash", str(PROJECT_ROOT / "scripts" / "build_firmware.sh"), "--ref", fw_ref]
         if force_rebuild:
             cmd.append("-p")
         return cmd
     return ["bash", str(PROJECT_ROOT / "scripts" / "setup.sh"), "--ref", fw_ref, "--skip-pip"]
+
+
+def _autoaim_build_cmds() -> list[list[str]]:
+    cmds: list[list[str]] = []
+    build_dir = AUTOAIM_ROOT / "build"
+    if not (build_dir / "CMakeCache.txt").is_file():
+        cmds.append(["cmake", "-S", str(AUTOAIM_ROOT), "-B", str(build_dir)])
+    jobs = str(max(1, os.cpu_count() or 4))
+    cmds.append(["cmake", "--build", str(build_dir), "--target", "auto_aim_debug_mpc", f"-j{jobs}"])
+    return cmds
 
 
 def _available_models() -> list[tuple[str, str]]:
@@ -165,25 +258,72 @@ def _available_models() -> list[tuple[str, str]]:
     return out or [("models/sentry_lite.xml", "sentry_lite.xml")]
 
 
-def _run_cmd(prefs: dict[str, Any], from_gui: bool) -> list[str]:
+def _run_cmd(prefs: dict[str, Any], from_gui: bool, has_display: bool) -> list[str]:
     py = sys.executable
     model_rel = str(prefs.get("model_path", "models/sentry_lite.xml"))
     model_arg = str(PROJECT_ROOT / model_rel)
+    profile_key = str(prefs.get("realism_profile", "gimbal_real"))
+    _, hil_preset, realism_rel = REALISM_BY_KEY.get(profile_key, REALISM_BY_KEY["gimbal_real"])
+
+    if prefs["sim_type"] == "vision_hil":
+        # Full closed-loop vision requires start_mode=nav on /tmp/rm_sentry_mpc,
+        # so apply realism YAML directly with --preset off (repro_replay falls back to gimbal_real).
+        if profile_key == "repro_replay":
+            realism_rel = REALISM_BY_KEY["gimbal_real"][2]
+        realism_arg = str(PROJECT_ROOT / realism_rel) if realism_rel else "none"
+        show_3d = bool(prefs.get("show_3d_viewer", True)) and has_display
+        show_vis_gui = bool(prefs.get("show_vision_gui", True)) and has_display
+        cmd = [
+            py,
+            str(PROJECT_ROOT / "sim" / "run_vision_loop.py"),
+            "--model", model_arg,
+            "--start-mode", "nav",
+            "--preset", "off",
+            "--realism", realism_arg,
+            "--target-mode", str(prefs.get("target_mode", "spin")),
+            "--target-color", str(prefs.get("target_color", "red")),
+            "--target-dist", str(float(prefs.get("target_dist", 3.2))),
+            "--target-omega", str(float(prefs.get("target_omega", 3.0))),
+            "--delay-ms", str(int(prefs.get("delay_ms", 10))),
+            "--duration", str(float(prefs.get("vision_duration", 0))),
+            "--autoaim-bin", str(AUTOAIM_BIN),
+            "--autoaim-config", str(AUTOAIM_CONFIG),
+            "--no-headless" if show_3d else "--headless",
+            "--vision-gui" if show_vis_gui else "--no-vision-gui",
+            "--omniscope" if prefs.get("enable_omniscope", False) else "--no-omniscope",
+        ]
+        if not prefs.get("use_noise", True):
+            cmd.append("--no-noise")
+        if not prefs.get("use_panel", True) or not show_3d:
+            cmd.append("--no-panel")
+        if prefs.get("fw_logs", False):
+            cmd.append("--fw-logs")
+        return cmd
+
     if prefs["sim_type"] == "hil":
         cmd = [
             py,
             str(PROJECT_ROOT / "sim" / "run_hil.py"),
-            "--model",
-            model_arg,
-            "--start-mode",
-            str(prefs["hil_mode"]),
-            "--traj",
-            str(prefs["traj"]),
-            "--delay-ms",
-            str(prefs["delay_ms"]),
+            "--model", model_arg,
+            "--preset", hil_preset,
+            "--start-mode", str(prefs["hil_mode"]),
+            "--traj", str(prefs["traj"]),
+            "--delay-ms", str(prefs["delay_ms"]),
         ]
-        if prefs["with_mpc"]:
+        if hil_preset == "off" and realism_rel:
+            cmd.extend(["--realism", str(PROJECT_ROOT / realism_rel)])
+        if prefs.get("with_mpc") and hil_preset == "off":
             cmd.append("--with-mpc")
+        if prefs.get("target_car"):
+            cmd.extend([
+                "--target-car",
+                "--target-mode", str(prefs.get("target_mode", "spin")),
+                "--target-color", str(prefs.get("target_color", "red")),
+                "--target-dist", str(float(prefs.get("target_dist", 3.2))),
+                "--target-omega", str(float(prefs.get("target_omega", 3.0))),
+            ])
+        if not has_display:
+            cmd.append("--headless")
         if not prefs["use_noise"]:
             cmd.append("--no-noise")
         if not prefs["use_panel"]:
@@ -197,14 +337,10 @@ def _run_cmd(prefs: dict[str, Any], from_gui: bool) -> list[str]:
     cmd = [
         py,
         str(PROJECT_ROOT / "sim" / "run_sim.py"),
-        "--model",
-        model_arg,
-        "--mode",
-        str(prefs["sim_mode"]),
-        "--traj",
-        str(prefs["traj"]),
-        "--delay-ms",
-        str(prefs["delay_ms"]),
+        "--model", model_arg,
+        "--mode", str(prefs["sim_mode"]),
+        "--traj", str(prefs["traj"]),
+        "--delay-ms", str(prefs["delay_ms"]),
     ]
     if prefs["with_mpc"]:
         cmd.append("--with-mpc")
@@ -214,6 +350,8 @@ def _run_cmd(prefs: dict[str, Any], from_gui: bool) -> list[str]:
         cmd.append("--ideal")
     if prefs["live_plot"]:
         cmd.append("--live-plot")
+    if not has_display:
+        cmd.append("--headless")
     if not prefs["use_noise"]:
         cmd.append("--no-noise")
     if not prefs["use_panel"]:
@@ -230,9 +368,9 @@ def _run_gui() -> int:
     prefs = _load_prefs()
 
     root = tk.Tk()
-    root.title("SkyWalker 哨兵 MuJoCo 仿真启动器")
+    root.title("SkyWalker 哨兵 MuJoCo 仿真一键启动器")
     root.configure(bg="#161b22")
-    root.minsize(700, 720)
+    root.minsize(780, 760)
 
     style = ttk.Style(root)
     try:
@@ -260,7 +398,7 @@ def _run_gui() -> int:
     style.configure("TCheckbutton", background=bg_card, foreground=fg_main, font=("Sans", 9))
     style.map("TCheckbutton", background=[("active", bg_ctrl)])
 
-    container = ttk.Frame(root, style="Root.TFrame", padding=12)
+    container = ttk.Frame(root, style="Root.TFrame", padding=10)
     container.pack(fill="both", expand=True)
 
     # ---- Variables ----
@@ -272,6 +410,18 @@ def _run_gui() -> int:
     if saved_model not in model_keys:
         saved_model = model_keys[0]
     model_var = tk.StringVar(value=saved_model)
+    realism_var = tk.StringVar(value=str(prefs.get("realism_profile", "gimbal_real")))
+
+    target_car_var = tk.BooleanVar(value=bool(prefs.get("target_car", True)))
+    target_mode_var = tk.StringVar(value=str(prefs.get("target_mode", "spin")))
+    target_color_var = tk.StringVar(value=str(prefs.get("target_color", "red")))
+    target_dist_var = tk.StringVar(value=f"{float(prefs.get('target_dist', 3.2)):.1f}")
+    target_omega_var = tk.StringVar(value=f"{float(prefs.get('target_omega', 3.0)):.1f}")
+    vision_dur_var = tk.IntVar(value=int(prefs.get("vision_duration", 0)))
+    show_3d_var = tk.BooleanVar(value=bool(prefs.get("show_3d_viewer", True)))
+    show_vis_gui_var = tk.BooleanVar(value=bool(prefs.get("show_vision_gui", True)))
+    omniscope_var = tk.BooleanVar(value=bool(prefs.get("enable_omniscope", False)))
+
     hil_mode_var = tk.StringVar(value=str(prefs["hil_mode"]))
     sim_mode_var = tk.StringVar(value=str(prefs["sim_mode"]))
     with_mpc_var = tk.BooleanVar(value=bool(prefs["with_mpc"]))
@@ -285,62 +435,45 @@ def _run_gui() -> int:
     fw_logs_var = tk.BooleanVar(value=bool(prefs["fw_logs"]))
     force_rebuild_var = tk.BooleanVar(value=bool(prefs["force_rebuild"]))
 
-    status_var = tk.StringVar(value="就绪")
+    status_var = tk.StringVar(value="就绪 — 直接点击「一键启动仿真」即可，无需任何启动参数")
     built_info_var = tk.StringVar(value="")
     build_hint_var = tk.StringVar(value="")
 
-    # ---- Section 1: Firmware Branch ----
-    fw_card = ttk.Labelframe(container, text=" 1. 电控固件分支 (只读导出，不改动 skywalker_code 工作区) ", style="Card.TLabelframe", padding=10)
-    fw_card.pack(fill="x", pady=(0, 8))
+    # ---- Section 1: Simulation Mode & Realism ----
+    mode_card = ttk.Labelframe(container, text=" 1. 仿真场景与物理逼真度 ", style="Card.TLabelframe", padding=8)
+    mode_card.pack(fill="x", pady=(0, 6))
 
-    ttk.Label(fw_card, textvariable=built_info_var, foreground="#3fb950", font=("Monospace", 9, "bold")).pack(anchor="w")
-    ttk.Label(fw_card, textvariable=build_hint_var, style="Muted.TLabel").pack(anchor="w", pady=(2, 6))
-
-    ref_row = ttk.Frame(fw_card)
-    ref_row.pack(fill="x")
-    for ref_key, label_prefix in [("main", "main 分支"), ("dev", "dev 分支"), ("worktree", "本地 worktree")]:
-        _, summary = _git_info(ref_key)
-        short_desc = summary if len(summary) <= 58 else summary[:55] + "..."
-        ttk.Radiobutton(
-            ref_row,
-            text=f"{label_prefix}  —  {short_desc}",
-            value=ref_key,
-            variable=fw_ref_var,
-        ).pack(anchor="w", pady=1)
-
-    ttk.Checkbutton(fw_card, text="启动前强制重新编译 (-p)", variable=force_rebuild_var).pack(anchor="w", pady=(4, 0))
-
-    # ---- Section 2: Simulation Mode ----
-    mode_card = ttk.Labelframe(container, text=" 2. 仿真引擎模式 ", style="Card.TLabelframe", padding=10)
-    mode_card.pack(fill="x", pady=(0, 8))
-
-    mode_row = ttk.Frame(mode_card)
-    mode_row.pack(fill="x")
     ttk.Radiobutton(
-        mode_row,
-        text="双板实固件 HIL（推荐，真实 Zephyr sentry_gimbal + sentry_chassis）",
+        mode_card,
+        text="全套视觉自瞄闭环（默认：双板 HIL + 4装甲板靶车 + 1440×1080 自动标定 + RM2026-AutoAim YOLO + 命中率统计）",
+        value="vision_hil",
+        variable=sim_type_var,
+    ).pack(anchor="w", pady=1)
+    ttk.Radiobutton(
+        mode_card,
+        text="双板实固件 HIL（真实 Zephyr sentry_gimbal + sentry_chassis，可选内置 TinyMPC / 靶车 / 复现预设）",
         value="hil",
         variable=sim_type_var,
     ).pack(anchor="w", pady=1)
     ttk.Radiobutton(
-        mode_row,
+        mode_card,
         text="直连 C++ 控制器（run_sim.py + _skywalker_ctrl）",
         value="sim",
         variable=sim_type_var,
     ).pack(anchor="w", pady=1)
 
-    model_row = ttk.Frame(mode_card)
-    model_row.pack(fill="x", pady=(6, 0))
-    ttk.Label(model_row, text="机器人模型：").pack(side="left")
+    combo_row = ttk.Frame(mode_card)
+    combo_row.pack(fill="x", pady=(6, 0))
+    ttk.Label(combo_row, text="机器人模型：").pack(side="left")
     model_labels = {rel: lbl for rel, lbl in models}
     model_combo = ttk.Combobox(
-        model_row,
+        combo_row,
         state="readonly",
         values=[model_labels[rel] for rel, _ in models],
-        width=48,
+        width=32,
     )
     model_combo.set(model_labels.get(model_var.get(), models[0][1]))
-    model_combo.pack(side="left", padx=6)
+    model_combo.pack(side="left", padx=(4, 14))
 
     def _on_model_combo(_evt: Any = None) -> None:
         sel = model_combo.get()
@@ -351,23 +484,113 @@ def _run_gui() -> int:
 
     model_combo.bind("<<ComboboxSelected>>", _on_model_combo)
 
-    # ---- Section 3: Parameters ----
-    param_card = ttk.Labelframe(container, text=" 3. 初始档位与仿真参数 ", style="Card.TLabelframe", padding=10)
-    param_card.pack(fill="x", pady=(0, 8))
+    ttk.Label(combo_row, text="物理逼真度：").pack(side="left")
+    realism_labels = {k: lbl for k, lbl, _, _ in REALISM_PROFILES}
+    realism_combo = ttk.Combobox(
+        combo_row,
+        state="readonly",
+        values=[lbl for _, lbl, _, _ in REALISM_PROFILES],
+        width=38,
+    )
+    realism_combo.set(realism_labels.get(realism_var.get(), REALISM_PROFILES[0][1]))
+    realism_combo.pack(side="left", padx=(4, 0), fill="x", expand=True)
 
-    # HIL-only sub-frame
+    def _on_realism_combo(_evt: Any = None) -> None:
+        sel = realism_combo.get()
+        for k, lbl, _, _ in REALISM_PROFILES:
+            if lbl == sel:
+                realism_var.set(k)
+                break
+
+    realism_combo.bind("<<ComboboxSelected>>", _on_realism_combo)
+
+    # ---- Section 2: Firmware Branch ----
+    fw_card = ttk.Labelframe(container, text=" 2. 电控固件分支 (只读导出，不改动 skywalker_code 工作区) ", style="Card.TLabelframe", padding=8)
+    fw_card.pack(fill="x", pady=(0, 6))
+
+    ttk.Label(fw_card, textvariable=built_info_var, foreground="#3fb950", font=("Monospace", 9, "bold")).pack(anchor="w")
+    ttk.Label(fw_card, textvariable=build_hint_var, style="Muted.TLabel").pack(anchor="w", pady=(1, 4))
+
+    ref_row = ttk.Frame(fw_card)
+    ref_row.pack(fill="x")
+    for ref_key, label_prefix in [("dev", "dev 分支"), ("main", "main 分支"), ("worktree", "本地 worktree")]:
+        _, summary = _git_info(ref_key)
+        short_desc = summary if len(summary) <= 58 else summary[:55] + "..."
+        ttk.Radiobutton(
+            ref_row,
+            text=f"{label_prefix}  —  {short_desc}",
+            value=ref_key,
+            variable=fw_ref_var,
+        ).pack(anchor="w", pady=1)
+
+    ttk.Checkbutton(fw_card, text="启动前强制重新编译固件 (-p)", variable=force_rebuild_var).pack(anchor="w", pady=(3, 0))
+
+    # ---- Section 3: Mode-Specific Parameters ----
+    param_card = ttk.Labelframe(container, text=" 3. 场景参数与开关 ", style="Card.TLabelframe", padding=8)
+    param_card.pack(fill="x", pady=(0, 6))
+
+    # 3A: Vision closed-loop frame
+    vision_sub = ttk.Frame(param_card)
+    v_row1 = ttk.Frame(vision_sub)
+    v_row1.pack(fill="x", pady=(0, 3))
+    ttk.Label(v_row1, text="靶车运动：").pack(side="left")
+    for mk, ml in TARGET_MODES:
+        ttk.Radiobutton(v_row1, text=ml, value=mk, variable=target_mode_var).pack(side="left", padx=4)
+
+    v_row2 = ttk.Frame(vision_sub)
+    v_row2.pack(fill="x", pady=2)
+    ttk.Label(v_row2, text="敌方颜色：").pack(side="left")
+    for ck, cl in TARGET_COLORS:
+        ttk.Radiobutton(v_row2, text=cl, value=ck, variable=target_color_var).pack(side="left", padx=4)
+    ttk.Label(v_row2, text="  距离(m)：").pack(side="left")
+    tk.Spinbox(
+        v_row2, from_=1.5, to=8.0, increment=0.2, width=5, textvariable=target_dist_var,
+        bg=bg_ctrl, fg=fg_main, insertbackground=fg_main, relief="flat",
+    ).pack(side="left", padx=3)
+    ttk.Label(v_row2, text="转速(rad/s)：").pack(side="left")
+    tk.Spinbox(
+        v_row2, from_=0.0, to=10.0, increment=0.5, width=5, textvariable=target_omega_var,
+        bg=bg_ctrl, fg=fg_main, insertbackground=fg_main, relief="flat",
+    ).pack(side="left", padx=3)
+
+    v_row3 = ttk.Frame(vision_sub)
+    v_row3.pack(fill="x", pady=2)
+    ttk.Label(v_row3, text="运行时长：").pack(side="left")
+    for dur_val, dur_lbl in VISION_DURATIONS:
+        ttk.Radiobutton(v_row3, text=dur_lbl, value=dur_val, variable=vision_dur_var).pack(side="left", padx=4)
+
+    v_row4 = ttk.Frame(vision_sub)
+    v_row4.pack(fill="x", pady=(3, 0))
+    ttk.Checkbutton(v_row4, text="MuJoCo 3D 视图", variable=show_3d_var).pack(side="left", padx=(0, 10))
+    ttk.Checkbutton(v_row4, text="自瞄 OpenCV 调试画面", variable=show_vis_gui_var).pack(side="left", padx=(0, 10))
+    ttk.Checkbutton(v_row4, text="OmniScope 遥测", variable=omniscope_var).pack(side="left")
+
+    # 3B: Standalone HIL frame
     hil_sub = ttk.Frame(param_card)
-    ttk.Label(hil_sub, text="HIL 初始遥控档位：").pack(side="left")
+    h_row1 = ttk.Frame(hil_sub)
+    h_row1.pack(fill="x")
+    ttk.Label(h_row1, text="HIL 初始档位：").pack(side="left")
     for mk, ml in [
-        ("manual", "手动 (Manual)"),
+        ("nav", "导航+自瞄"),
+        ("manual", "手动"),
         ("cruise_spin", "巡航+小陀螺"),
         ("cruise", "巡航"),
-        ("nav", "导航+自瞄"),
         ("safe", "安全档"),
     ]:
-        ttk.Radiobutton(hil_sub, text=ml, value=mk, variable=hil_mode_var).pack(side="left", padx=4)
+        ttk.Radiobutton(h_row1, text=ml, value=mk, variable=hil_mode_var).pack(side="left", padx=4)
 
-    # Direct-Sim-only sub-frame
+    h_row2 = ttk.Frame(hil_sub)
+    h_row2.pack(fill="x", pady=(4, 0))
+    ttk.Checkbutton(h_row2, text="场景放置 4 装甲板靶车", variable=target_car_var).pack(side="left", padx=(0, 12))
+    ttk.Checkbutton(h_row2, text="启用内置 TinyMPC 模拟自瞄", variable=with_mpc_var).pack(side="left")
+
+    h_row3 = ttk.Frame(hil_sub)
+    h_row3.pack(fill="x", pady=(3, 0))
+    ttk.Label(h_row3, text="内置轨迹：").pack(side="left")
+    for tk_key, tk_lbl in [("rect", "矩形"), ("sine", "正弦"), ("orbit", "圆周"), ("fixed", "定点")]:
+        ttk.Radiobutton(h_row3, text=tk_lbl, value=tk_key, variable=traj_var).pack(side="left", padx=5)
+
+    # 3C: Direct Sim frame
     sim_sub = ttk.Frame(param_card)
     sim_row1 = ttk.Frame(sim_sub)
     sim_row1.pack(fill="x")
@@ -376,26 +599,17 @@ def _run_gui() -> int:
         ttk.Radiobutton(sim_row1, text=ml, value=mk, variable=sim_mode_var).pack(side="left", padx=6)
     sim_row2 = ttk.Frame(sim_sub)
     sim_row2.pack(fill="x", pady=(4, 0))
-    ttk.Checkbutton(sim_row2, text="启动即开变速小陀螺", variable=spin_var).pack(side="left", padx=(0, 12))
-    ttk.Checkbutton(sim_row2, text="理想运动学 (--ideal)", variable=ideal_var).pack(side="left", padx=(0, 12))
-    ttk.Checkbutton(sim_row2, text="实时波形窗口 (--live-plot)", variable=live_plot_var).pack(side="left")
+    ttk.Checkbutton(sim_row2, text="启用内置 TinyMPC", variable=with_mpc_var).pack(side="left", padx=(0, 10))
+    ttk.Checkbutton(sim_row2, text="启动即开小陀螺", variable=spin_var).pack(side="left", padx=(0, 10))
+    ttk.Checkbutton(sim_row2, text="理想运动学", variable=ideal_var).pack(side="left", padx=(0, 10))
+    ttk.Checkbutton(sim_row2, text="实时波形窗口", variable=live_plot_var).pack(side="left")
 
-    # Shared vision / trajectory row
-    vis_row = ttk.Frame(param_card)
-    vis_row.pack(fill="x", pady=(6, 4))
-    ttk.Checkbutton(vis_row, text="启用内置 TinyMPC 模拟自瞄（取消则接入 RM2026-AutoAim）", variable=with_mpc_var).pack(anchor="w")
-
-    traj_row = ttk.Frame(param_card)
-    traj_row.pack(fill="x", pady=2)
-    ttk.Label(traj_row, text="目标轨迹：").pack(side="left")
-    for tk_key, tk_lbl in [("rect", "矩形 (rect)"), ("sine", "正弦 (sine)"), ("orbit", "圆周 (orbit)"), ("fixed", "定点 (fixed)")]:
-        ttk.Radiobutton(traj_row, text=tk_lbl, value=tk_key, variable=traj_var).pack(side="left", padx=5)
-
+    # Shared bottom rows inside Section 3
     delay_row = ttk.Frame(param_card)
-    delay_row.pack(fill="x", pady=(4, 2))
+    delay_row.pack(fill="x", pady=(6, 2))
     delay_lbl_var = tk.StringVar(value=f"视觉串口延迟：{delay_var.get()} ms")
-    ttk.Label(delay_row, textvariable=delay_lbl_var, width=20).pack(side="left")
-    delay_scale = tk.Scale(
+    ttk.Label(delay_row, textvariable=delay_lbl_var, width=18).pack(side="left")
+    tk.Scale(
         delay_row,
         from_=0,
         to=50,
@@ -409,25 +623,42 @@ def _run_gui() -> int:
         troughcolor=bg_ctrl,
         activebackground=accent,
         command=lambda v: delay_lbl_var.set(f"视觉串口延迟：{int(float(v))} ms"),
-    )
-    delay_scale.pack(side="left", fill="x", expand=True, padx=6)
+    ).pack(side="left", fill="x", expand=True, padx=6)
 
     opts_row = ttk.Frame(param_card)
-    opts_row.pack(fill="x", pady=(4, 0))
-    ttk.Checkbutton(opts_row, text="自动弹出零冲突控制面板（推荐）", variable=use_panel_var).pack(side="left", padx=(0, 12))
-    ttk.Checkbutton(opts_row, text="启用 IMU 噪声", variable=use_noise_var).pack(side="left", padx=(0, 12))
+    opts_row.pack(fill="x", pady=(2, 0))
+    ttk.Checkbutton(opts_row, text="自动弹出零冲突控制面板", variable=use_panel_var).pack(side="left", padx=(0, 12))
+    ttk.Checkbutton(opts_row, text="启用 IMU/编码器噪声", variable=use_noise_var).pack(side="left", padx=(0, 12))
     fw_logs_chk = ttk.Checkbutton(opts_row, text="输出固件日志", variable=fw_logs_var)
     fw_logs_chk.pack(side="left")
 
     # ---- Action Buttons ----
     btn_row = ttk.Frame(container, style="Root.TFrame")
-    btn_row.pack(fill="x", pady=(2, 8))
+    btn_row.pack(fill="x", pady=(2, 6))
+
+    def _safe_float(raw: str, fallback: float, lo: float, hi: float) -> float:
+        try:
+            v = float(raw)
+            return max(lo, min(hi, v))
+        except ValueError:
+            return fallback
 
     def _collect_prefs() -> dict[str, Any]:
         return {
+            "prefs_version": PREFS_VERSION,
             "sim_type": sim_type_var.get(),
             "fw_ref": fw_ref_var.get(),
             "model_path": model_var.get(),
+            "realism_profile": realism_var.get(),
+            "target_car": bool(target_car_var.get()),
+            "target_mode": target_mode_var.get(),
+            "target_color": target_color_var.get(),
+            "target_dist": _safe_float(target_dist_var.get(), 3.2, 1.0, 15.0),
+            "target_omega": _safe_float(target_omega_var.get(), 3.0, 0.0, 15.0),
+            "vision_duration": int(vision_dur_var.get()),
+            "show_3d_viewer": bool(show_3d_var.get()),
+            "show_vision_gui": bool(show_vis_gui_var.get()),
+            "enable_omniscope": bool(omniscope_var.get()),
             "hil_mode": hil_mode_var.get(),
             "sim_mode": sim_mode_var.get(),
             "with_mpc": bool(with_mpc_var.get()),
@@ -442,13 +673,46 @@ def _run_gui() -> int:
             "force_rebuild": bool(force_rebuild_var.get()),
         }
 
+    def _reset_defaults() -> None:
+        d = _make_default_prefs()
+        sim_type_var.set(str(d["sim_type"]))
+        fw_ref_var.set(str(d["fw_ref"]))
+        model_var.set(str(d["model_path"]))
+        model_combo.set(model_labels.get(d["model_path"], models[0][1]))
+        realism_var.set(str(d["realism_profile"]))
+        realism_combo.set(realism_labels.get(d["realism_profile"], REALISM_PROFILES[0][1]))
+        target_car_var.set(bool(d["target_car"]))
+        target_mode_var.set(str(d["target_mode"]))
+        target_color_var.set(str(d["target_color"]))
+        target_dist_var.set(f"{d['target_dist']:.1f}")
+        target_omega_var.set(f"{d['target_omega']:.1f}")
+        vision_dur_var.set(int(d["vision_duration"]))
+        show_3d_var.set(bool(d["show_3d_viewer"]))
+        show_vis_gui_var.set(bool(d["show_vision_gui"]))
+        omniscope_var.set(bool(d["enable_omniscope"]))
+        hil_mode_var.set(str(d["hil_mode"]))
+        sim_mode_var.set(str(d["sim_mode"]))
+        with_mpc_var.set(bool(d["with_mpc"]))
+        traj_var.set(str(d["traj"]))
+        delay_var.set(int(d["delay_ms"]))
+        delay_lbl_var.set(f"视觉串口延迟：{int(d['delay_ms'])} ms")
+        spin_var.set(bool(d["spin"]))
+        ideal_var.set(bool(d["ideal"]))
+        live_plot_var.set(bool(d["live_plot"]))
+        use_panel_var.set(bool(d["use_panel"]))
+        use_noise_var.set(bool(d["use_noise"]))
+        fw_logs_var.set(bool(d["fw_logs"]))
+        force_rebuild_var.set(False)
+        _save_prefs(d)
+        status_var.set("已恢复默认一键全套视觉闭环配置")
+
     # ---- Log Console ----
-    log_card = ttk.Labelframe(container, text=" 运行与编译日志 ", style="Card.TLabelframe", padding=6)
+    log_card = ttk.Labelframe(container, text=" 运行、编译与命中率统计日志 ", style="Card.TLabelframe", padding=6)
     log_card.pack(fill="both", expand=True)
 
     log_box = scrolledtext.ScrolledText(
         log_card,
-        height=11,
+        height=10,
         bg="#0d1117",
         fg="#c9d1d9",
         insertbackground="#c9d1d9",
@@ -459,7 +723,7 @@ def _run_gui() -> int:
     log_box.pack(fill="both", expand=True)
 
     status_bar = tk.Label(container, textvariable=status_var, bg=bg_root, fg="#58a6ff", anchor="w", font=("Monospace", 9))
-    status_bar.pack(fill="x", pady=(6, 0))
+    status_bar.pack(fill="x", pady=(4, 0))
 
     log_q: queue.Queue[str] = queue.Queue()
     state_lock = threading.Lock()
@@ -471,25 +735,36 @@ def _run_gui() -> int:
 
     def _refresh_status_labels(*_args: Any) -> None:
         st = sim_type_var.get()
-        if st == "hil":
-            sim_sub.pack_forget()
-            hil_sub.pack(fill="x", before=vis_row)
+        for f in (vision_sub, hil_sub, sim_sub):
+            f.pack_forget()
+        if st == "vision_hil":
+            vision_sub.pack(fill="x", before=delay_row)
             fw_logs_chk.configure(state="normal")
+            realism_combo.configure(state="readonly")
+        elif st == "hil":
+            hil_sub.pack(fill="x", before=delay_row)
+            fw_logs_chk.configure(state="normal")
+            realism_combo.configure(state="readonly")
         else:
-            hil_sub.pack_forget()
-            sim_sub.pack(fill="x", before=vis_row)
+            sim_sub.pack(fill="x", before=delay_row)
             fw_logs_chk.configure(state="disabled")
+            realism_combo.configure(state="disabled")
 
         meta = _read_built_meta()
         if _hil_binaries_exist() and meta:
-            built_info_var.set(f"当前已编译 HIL 固件：{meta.get('ref', '?')} @ {meta.get('sha', '?')}  (时间: {meta.get('built_at', '-')})")
+            built_info_var.set(f"已编译 HIL 固件：{meta.get('ref', '?')} @ {meta.get('sha', '?')}  (时间: {meta.get('built_at', '-')})")
         elif _hil_binaries_exist():
-            built_info_var.set("当前已编译 HIL 固件：存在（无版本元数据）")
+            built_info_var.set("已编译 HIL 固件：存在（无版本元数据）")
         else:
-            built_info_var.set("当前已编译 HIL 固件：尚未编译")
+            built_info_var.set("已编译 HIL 固件：尚未编译")
 
-        need, reason = _needs_build(st, fw_ref_var.get(), bool(force_rebuild_var.get()))
-        build_hint_var.set(("▶ 将自动编译：" if need else "✓ ") + reason)
+        need_fw, fw_reason = _needs_build(st, fw_ref_var.get(), bool(force_rebuild_var.get()))
+        need_aa, aa_reason = _needs_autoaim_build(st)
+        parts: list[str] = []
+        parts.append(("▶ 将自动编译固件：" if need_fw else "✓ ") + fw_reason)
+        if aa_reason:
+            parts.append(("▶ " if need_aa else "✓ ") + aa_reason)
+        build_hint_var.set("  |  ".join(parts))
 
     sim_type_var.trace_add("write", _refresh_status_labels)
     fw_ref_var.trace_add("write", _refresh_status_labels)
@@ -498,13 +773,14 @@ def _run_gui() -> int:
     def _set_buttons(busy: bool) -> None:
         btn_start.configure(state="disabled" if busy else "normal")
         btn_build.configure(state="disabled" if busy else "normal")
+        btn_reset.configure(state="disabled" if busy else "normal")
         btn_stop.configure(state="normal" if busy else "disabled")
 
     def _terminate_active() -> None:
         with state_lock:
             p = active_proc[0]
         if p is not None and p.poll() is None:
-            _enqueue_log("\n[LAUNCHER] 正在停止当前任务...\n")
+            _enqueue_log("\n[LAUNCHER] 正在停止当前任务并汇总统计...\n")
             try:
                 os.killpg(os.getpgid(p.pid), signal.SIGTERM)
             except (OSError, ProcessLookupError):
@@ -513,12 +789,12 @@ def _run_gui() -> int:
                 except OSError:
                     pass
 
-    def _run_subprocess_streaming(cmd: list[str], stage_name: str) -> int:
+    def _run_subprocess_streaming(cmd: list[str], stage_name: str, cwd: Path = PROJECT_ROOT) -> int:
         _enqueue_log(f"\n[LAUNCHER] >>> {stage_name}: {' '.join(cmd)}\n")
         try:
             proc = subprocess.Popen(
                 cmd,
-                cwd=str(PROJECT_ROOT),
+                cwd=str(cwd),
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -545,26 +821,44 @@ def _run_gui() -> int:
         p = _collect_prefs()
         _save_prefs(p)
         try:
-            need, reason = _needs_build(p["sim_type"], p["fw_ref"], p["force_rebuild"])
-            if build_only or need:
-                root.after(0, lambda: status_var.set(f"正在编译 {p['fw_ref']} ({reason})..."))
+            need_fw, reason = _needs_build(p["sim_type"], p["fw_ref"], p["force_rebuild"])
+            if build_only or need_fw:
+                root.after(0, lambda: status_var.set(f"正在编译固件 {p['fw_ref']} ({reason})..."))
                 bcmd = _build_cmd(p["sim_type"], p["fw_ref"], p["force_rebuild"])
-                rc = _run_subprocess_streaming(bcmd, f"编译 {p['fw_ref']}")
+                rc = _run_subprocess_streaming(bcmd, f"编译固件 {p['fw_ref']}")
                 if rc != 0:
-                    _enqueue_log(f"[LAUNCHER] 编译失败 (exit={rc})\n")
-                    root.after(0, lambda: status_var.set(f"编译失败 (exit={rc})"))
+                    _enqueue_log(f"[LAUNCHER] 固件编译失败 (exit={rc})\n")
+                    root.after(0, lambda: status_var.set(f"固件编译失败 (exit={rc})"))
                     return
-                _enqueue_log("[LAUNCHER] 编译完成！\n")
+                _enqueue_log("[LAUNCHER] 固件编译完成！\n")
                 root.after(0, _refresh_status_labels)
-                if build_only:
-                    root.after(0, lambda: status_var.set("编译完成，可随时启动仿真"))
-                    return
 
-            root.after(0, lambda: status_var.set(f"仿真运行中 ({p['sim_type'].upper()} | {p['fw_ref']})..."))
-            rcmd = _run_cmd(p, from_gui=True)
-            rc = _run_subprocess_streaming(rcmd, "启动仿真")
+            need_aa, aa_reason = _needs_autoaim_build(p["sim_type"])
+            if need_aa:
+                if not AUTOAIM_ROOT.is_dir():
+                    _enqueue_log(f"[LAUNCHER] 错误：{aa_reason}\n")
+                    root.after(0, lambda: status_var.set("缺少 RM2026-AutoAim 仓库"))
+                    return
+                root.after(0, lambda: status_var.set("正在自动编译 RM2026-AutoAim (auto_aim_debug_mpc)..."))
+                for acmd in _autoaim_build_cmds():
+                    rc = _run_subprocess_streaming(acmd, "编译 RM2026-AutoAim", cwd=AUTOAIM_ROOT)
+                    if rc != 0:
+                        _enqueue_log(f"[LAUNCHER] RM2026-AutoAim 编译失败 (exit={rc})\n")
+                        root.after(0, lambda: status_var.set(f"自瞄编译失败 (exit={rc})"))
+                        return
+                _enqueue_log("[LAUNCHER] RM2026-AutoAim 编译完成！\n")
+                root.after(0, _refresh_status_labels)
+
+            if build_only:
+                root.after(0, lambda: status_var.set("编译完成，可随时一键启动仿真"))
+                return
+
+            mode_tag = {"vision_hil": "全套视觉闭环", "hil": "双板 HIL", "sim": "直连 C++"}.get(p["sim_type"], p["sim_type"])
+            root.after(0, lambda: status_var.set(f"仿真运行中 ({mode_tag} | {p['fw_ref']})..."))
+            rcmd = _run_cmd(p, from_gui=True, has_display=True)
+            rc = _run_subprocess_streaming(rcmd, f"启动仿真 ({mode_tag})")
             _enqueue_log(f"[LAUNCHER] 仿真已退出 (exit={rc})\n")
-            root.after(0, lambda: status_var.set(f"已停止 (exit={rc})，可修改参数后重新启动"))
+            root.after(0, lambda: status_var.set(f"已停止 (exit={rc})，可直接再次启动或调整参数"))
         finally:
             worker_busy[0] = False
             root.after(0, lambda: _set_buttons(False))
@@ -579,7 +873,7 @@ def _run_gui() -> int:
 
     btn_start = tk.Button(
         btn_row,
-        text="🚀 启动仿真",
+        text="🚀 一键启动仿真",
         command=lambda: _on_start(False),
         bg=green,
         fg="#ffffff",
@@ -588,13 +882,13 @@ def _run_gui() -> int:
         font=("Sans", 10, "bold"),
         relief="flat",
         padx=18,
-        pady=8,
+        pady=7,
     )
     btn_start.pack(side="left", padx=(0, 8))
 
     btn_build = tk.Button(
         btn_row,
-        text="🔨 仅编译所选分支",
+        text="🔨 仅编译",
         command=lambda: _on_start(True),
         bg=accent,
         fg="#ffffff",
@@ -602,14 +896,14 @@ def _run_gui() -> int:
         activeforeground="#ffffff",
         font=("Sans", 10, "bold"),
         relief="flat",
-        padx=14,
-        pady=8,
+        padx=12,
+        pady=7,
     )
     btn_build.pack(side="left", padx=(0, 8))
 
     btn_stop = tk.Button(
         btn_row,
-        text="⏹ 停止当前任务",
+        text="⏹ 停止",
         command=_terminate_active,
         bg=red,
         fg="#ffffff",
@@ -617,11 +911,26 @@ def _run_gui() -> int:
         activeforeground="#ffffff",
         font=("Sans", 10, "bold"),
         relief="flat",
-        padx=14,
-        pady=8,
+        padx=12,
+        pady=7,
         state="disabled",
     )
-    btn_stop.pack(side="left")
+    btn_stop.pack(side="left", padx=(0, 8))
+
+    btn_reset = tk.Button(
+        btn_row,
+        text="恢复默认",
+        command=_reset_defaults,
+        bg=bg_ctrl,
+        fg=fg_main,
+        activebackground="#444c56",
+        activeforeground="#ffffff",
+        font=("Sans", 9),
+        relief="flat",
+        padx=10,
+        pady=7,
+    )
+    btn_reset.pack(side="left")
 
     def _clear_log() -> None:
         log_box.configure(state="normal")
@@ -639,7 +948,7 @@ def _run_gui() -> int:
         font=("Sans", 9),
         relief="flat",
         padx=10,
-        pady=8,
+        pady=7,
     ).pack(side="right")
 
     def _drain_logs() -> None:
@@ -697,81 +1006,132 @@ def _ask_yes_no(prompt: str, default: bool) -> bool:
 
 def _run_tui() -> int:
     prefs = _load_prefs()
-    print("=" * 68)
-    print("  SkyWalker 哨兵 MuJoCo 仿真 — 交互式终端启动器")
-    print("=" * 68)
+    has_display = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    print("=" * 72)
+    print("  SkyWalker 哨兵 MuJoCo 仿真 — 交互式终端启动器 (零参数一键启动)")
+    print("=" * 72)
     meta = _read_built_meta()
     if _hil_binaries_exist() and meta:
         print(f"当前已编译 HIL 固件: {meta.get('ref', '?')} @ {meta.get('sha', '?')}")
+    mode_desc = {
+        "vision_hil": f"全套视觉闭环 (靶车={prefs['target_mode']}/{prefs['target_color']}, 逼真度={prefs['realism_profile']})",
+        "hil": f"双板 HIL (档位={prefs['hil_mode']}, 逼真度={prefs['realism_profile']})",
+        "sim": f"直连 C++ (模式={prefs['sim_mode']})",
+    }.get(prefs["sim_type"], prefs["sim_type"])
+    print(f"当前已保存配置: {mode_desc} | 固件={prefs['fw_ref']} | 模型={prefs['model_path']}")
 
-    main_desc = _git_info("main")[1]
-    dev_desc = _git_info("dev")[1]
-    prefs["fw_ref"] = _ask_choice(
-        "1) 选择电控固件分支:",
+    quick = _ask_choice(
+        "启动方式:",
         [
-            ("main", f"main  — {main_desc}"),
-            ("dev", f"dev   — {dev_desc}"),
-            ("worktree", "worktree (skywalker_code 当前本地代码)"),
+            ("quick", "直接按当前/默认配置一键启动"),
+            ("custom", "自定义本次仿真场景与参数"),
         ],
-        str(prefs["fw_ref"]),
+        "quick",
     )
-    prefs["sim_type"] = _ask_choice(
-        "2) 选择仿真模式:",
-        [
-            ("hil", "双板实固件 HIL (真实 Zephyr sentry_gimbal + sentry_chassis)"),
-            ("sim", "直连 C++ 控制器 (run_sim.py)"),
-        ],
-        str(prefs["sim_type"]),
-    )
-    models = _available_models()
-    model_keys = [m[0] for m in models]
-    cur_model = str(prefs.get("model_path", "models/sentry_lite.xml"))
-    if cur_model not in model_keys:
-        cur_model = model_keys[0]
-    prefs["model_path"] = _ask_choice("3) 选择机器人模型:", models, cur_model)
-    if prefs["sim_type"] == "hil":
-        prefs["hil_mode"] = _ask_choice(
-            "3) 选择 HIL 启动档位:",
-            [
-                ("manual", "手动档 (Manual)"),
-                ("cruise_spin", "巡航+小陀螺 (Cruise+Spin)"),
-                ("cruise", "巡航 (Cruise)"),
-                ("nav", "导航+自瞄 (Nav+AutoAim)"),
-                ("safe", "安全档 (Safe)"),
-            ],
-            str(prefs["hil_mode"]),
-        )
-    else:
-        prefs["sim_mode"] = _ask_choice(
-            "3) 选择直连仿真模式:",
-            [("mpc", "视觉 MPC"), ("fixed", "定点目标"), ("cruise", "巡航扫描")],
-            str(prefs["sim_mode"]),
-        )
-        prefs["spin"] = _ask_yes_no("启动即开小陀螺?", bool(prefs["spin"]))
 
-    prefs["with_mpc"] = _ask_yes_no("启用内置 TinyMPC 模拟自瞄?", bool(prefs["with_mpc"]))
-    if prefs["with_mpc"]:
-        prefs["traj"] = _ask_choice(
-            "4) 选择自瞄目标轨迹:",
-            [("rect", "矩形 (rect)"), ("sine", "正弦 (sine)"), ("orbit", "圆周 (orbit)"), ("fixed", "定点 (fixed)")],
-            str(prefs["traj"]),
-        )
-
-    need, reason = _needs_build(prefs["sim_type"], prefs["fw_ref"], False)
     force = False
-    if need:
-        print(f"\n[提示] 需要编译：{reason}")
-    else:
-        force = _ask_yes_no("固件已是所选版本，是否强制重新编译?", False)
+    if quick == "custom":
+        prefs["sim_type"] = _ask_choice(
+            "1) 选择仿真场景:",
+            [
+                ("vision_hil", "全套视觉自瞄闭环（双板 HIL + 4装甲板靶车 + RM2026-AutoAim YOLO）"),
+                ("hil", "双板实固件 HIL（真实 Zephyr sentry_gimbal + sentry_chassis）"),
+                ("sim", "直连 C++ 控制器 (run_sim.py)"),
+            ],
+            str(prefs["sim_type"]),
+        )
+        dev_desc = _git_info("dev")[1]
+        main_desc = _git_info("main")[1]
+        prefs["fw_ref"] = _ask_choice(
+            "2) 选择电控固件分支:",
+            [
+                ("dev", f"dev   — {dev_desc}"),
+                ("main", f"main  — {main_desc}"),
+                ("worktree", "worktree (skywalker_code 当前本地代码)"),
+            ],
+            str(prefs["fw_ref"]),
+        )
+        models = _available_models()
+        model_keys = [m[0] for m in models]
+        cur_model = str(prefs.get("model_path", "models/sentry_lite.xml"))
+        if cur_model not in model_keys:
+            cur_model = model_keys[0]
+        prefs["model_path"] = _ask_choice("3) 选择机器人模型:", models, cur_model)
+
+        if prefs["sim_type"] in ("vision_hil", "hil"):
+            profile_opts = [(k, lbl) for k, lbl, _, _ in REALISM_PROFILES
+                            if prefs["sim_type"] == "hil" or k != "repro_replay"]
+            cur_prof = str(prefs.get("realism_profile", "gimbal_real"))
+            if cur_prof not in {k for k, _ in profile_opts}:
+                cur_prof = "gimbal_real"
+            prefs["realism_profile"] = _ask_choice("4) 选择物理逼真度 / 预设:", profile_opts, cur_prof)
+
+        if prefs["sim_type"] == "vision_hil":
+            prefs["target_mode"] = _ask_choice("5) 选择靶车运动模式:", TARGET_MODES, str(prefs["target_mode"]))
+            prefs["target_color"] = _ask_choice("6) 选择敌方装甲板颜色:", TARGET_COLORS, str(prefs["target_color"]))
+            dur_opts = [(str(v), lbl) for v, lbl in VISION_DURATIONS]
+            cur_dur = str(int(prefs.get("vision_duration", 0)))
+            if cur_dur not in {k for k, _ in dur_opts}:
+                cur_dur = "20" if not has_display else "0"
+            prefs["vision_duration"] = int(_ask_choice("7) 选择运行时长:", dur_opts, cur_dur))
+        elif prefs["sim_type"] == "hil":
+            prefs["hil_mode"] = _ask_choice(
+                "5) 选择 HIL 启动档位:",
+                [
+                    ("nav", "导航+自瞄 (Nav+AutoAim)"),
+                    ("manual", "手动档 (Manual)"),
+                    ("cruise_spin", "巡航+小陀螺 (Cruise+Spin)"),
+                    ("cruise", "巡航 (Cruise)"),
+                    ("safe", "安全档 (Safe)"),
+                ],
+                str(prefs["hil_mode"]),
+            )
+            prefs["target_car"] = _ask_yes_no("是否在场景中放置 4 装甲板靶车?", bool(prefs.get("target_car", False)))
+            if prefs["target_car"]:
+                prefs["target_mode"] = _ask_choice("   靶车运动模式:", TARGET_MODES, str(prefs["target_mode"]))
+                prefs["target_color"] = _ask_choice("   敌方颜色:", TARGET_COLORS, str(prefs["target_color"]))
+            prefs["with_mpc"] = _ask_yes_no("启用内置 TinyMPC 模拟自瞄?", bool(prefs["with_mpc"]))
+            if prefs["with_mpc"]:
+                prefs["traj"] = _ask_choice(
+                    "   选择自瞄目标轨迹:",
+                    [("rect", "矩形 (rect)"), ("sine", "正弦 (sine)"), ("orbit", "圆周 (orbit)"), ("fixed", "定点 (fixed)")],
+                    str(prefs["traj"]),
+                )
+        else:
+            prefs["sim_mode"] = _ask_choice(
+                "4) 选择直连仿真模式:",
+                [("mpc", "视觉 MPC"), ("fixed", "定点目标"), ("cruise", "巡航扫描")],
+                str(prefs["sim_mode"]),
+            )
+            prefs["spin"] = _ask_yes_no("启动即开小陀螺?", bool(prefs["spin"]))
+            prefs["with_mpc"] = _ask_yes_no("启用内置 TinyMPC 模拟自瞄?", bool(prefs["with_mpc"]))
+
+        need_check, _ = _needs_build(prefs["sim_type"], prefs["fw_ref"], False)
+        if not need_check:
+            force = _ask_yes_no("固件已是所选版本，是否强制重新编译?", False)
+
     prefs["force_rebuild"] = force
     _save_prefs(prefs)
 
-    if need or force:
+    need_fw, reason = _needs_build(prefs["sim_type"], prefs["fw_ref"], force)
+    if need_fw or force:
+        print(f"\n[编译] 固件需要编译：{reason}")
         rc = subprocess.call(_build_cmd(prefs["sim_type"], prefs["fw_ref"], force), cwd=str(PROJECT_ROOT))
         if rc != 0:
             return rc
 
-    cmd = _run_cmd(prefs, from_gui=False)
+    need_aa, aa_reason = _needs_autoaim_build(prefs["sim_type"])
+    if need_aa:
+        if not AUTOAIM_ROOT.is_dir():
+            print(f"[错误] {aa_reason}", file=sys.stderr)
+            return 1
+        print(f"\n[编译] {aa_reason}")
+        for acmd in _autoaim_build_cmds():
+            rc = subprocess.call(acmd, cwd=str(AUTOAIM_ROOT))
+            if rc != 0:
+                return rc
+
+    cmd = _run_cmd(prefs, from_gui=False, has_display=has_display)
     print(f"\n[启动] {' '.join(cmd)}\n")
     return subprocess.call(cmd, cwd=str(PROJECT_ROOT))
 
@@ -784,7 +1144,11 @@ def main() -> int:
             return _run_gui()
         except Exception as exc:
             print(f"[launcher] GUI 不可用 ({exc})，自动切换终端交互菜单...", file=sys.stderr)
-    return _run_tui()
+    try:
+        return _run_tui()
+    except (KeyboardInterrupt, EOFError):
+        print("\n[launcher] 已取消启动。")
+        return 0
 
 
 if __name__ == "__main__":

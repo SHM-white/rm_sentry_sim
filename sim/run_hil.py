@@ -27,7 +27,7 @@ import tty
 from pathlib import Path
 from typing import Any
 
-if "--camera-stream" in sys.argv and sys.platform == "linux" and not os.environ.get("DISPLAY"):
+if "--camera-stream" in sys.argv and sys.platform == "linux":
     os.environ.setdefault("MUJOCO_GL", "egl")
 
 import mujoco
@@ -315,6 +315,22 @@ def main() -> int:
                                     clocked=fw_clock is not None)
     vision_bridge = VirtualSerialBridge("/tmp/rm_sentry_mcu", "/tmp/rm_sentry_mpc", rx_delay_ms=args.delay_ms, tx_delay_ms=2.0,
                                         clocked=fw_clock is not None)
+    diag_gimbal_bridge = VirtualSerialBridge(
+        "/tmp/rm_sentry_diag_gimbal_mcu",
+        "/tmp/rm_sentry_diag_gimbal",
+        rx_delay_ms=0.0,
+        tx_delay_ms=0.0,
+        clocked=False,
+        max_queue_bytes=65536,
+    )
+    diag_chassis_bridge = VirtualSerialBridge(
+        "/tmp/rm_sentry_diag_chassis_mcu",
+        "/tmp/rm_sentry_diag_chassis",
+        rx_delay_ms=0.0,
+        tx_delay_ms=0.0,
+        clocked=False,
+        max_queue_bytes=65536,
+    )
     rc_pty = SinglePtyEndpoint("/tmp/rm_sentry_rc")
     nav_pty = SinglePtyEndpoint("/tmp/rm_sentry_nav")
     ref_pty = SinglePtyEndpoint("/tmp/rm_sentry_ref")
@@ -328,7 +344,9 @@ def main() -> int:
         from ballistics import BallisticTracker
 
         target = target_scene.TargetCarController(model, mode=args.target_mode, omega=args.target_omega)
-        ballistics = BallisticTracker(bullet_speed=args.bullet_speed)
+        ballistics = BallisticTracker(bullet_speed=args.bullet_speed,
+                                      mocap_ids=target_scene.get_ball_mocap_ids(model))
+        ballistics.sync_mocap(data)
         muzzle_id = model.site("muzzle_site").id
     if args.auto_calibrate_config:
         calib = target_scene.compute_sim_camera_calibration(
@@ -356,6 +374,7 @@ def main() -> int:
         gimbal_proc = subprocess.Popen([str(gimbal_exe)], stdout=fw_out, stderr=fw_out)
         chassis_proc = subprocess.Popen([str(chassis_exe)], stdout=fw_out, stderr=fw_out)
     print(f"[HIL] firmware_clock={args.firmware_clock}; physics=1000 Hz, CAN/BMI=500 Hz, head=250 Hz")
+    print("[HIL] diagnostic PTYs: gimbal=/tmp/rm_sentry_diag_gimbal chassis=/tmp/rm_sentry_diag_chassis")
 
     mpc_proc = None
     replay_proc = None
@@ -660,7 +679,7 @@ def main() -> int:
             if reset_req:
                 mujoco.mj_resetData(model, data)
                 if ballistics is not None:
-                    ballistics.clear_active()
+                    ballistics.clear_active(data)
                 mujoco.mj_forward(model, data)
                 wall_t0 = time.monotonic() - data.time
                 reset_req = False
@@ -706,6 +725,7 @@ def main() -> int:
                     ballistics.spawn_from_muzzle(data, muzzle_id, step_start)
                 poses = target.get_panel_world_poses(data)
                 ballistics.step(model.opt.timestep, step_start, poses)
+                ballistics.sync_mocap(data)
 
             # 500 Hz CAN/IMU feedback to both Zephyr processes
             if step_idx % 2 == 0:
@@ -808,7 +828,7 @@ def main() -> int:
                     _push_ui_status(head_yaw, head_pitch)
 
                 if viewer is not None:
-                    viewer.publish(data)
+                    viewer.publish(data, ballistics.render_snapshot(data.time) if ballistics is not None else None)
 
                 if now_wall - last_print_t >= 2.0:
                     last_print_t = now_wall
@@ -845,7 +865,7 @@ def main() -> int:
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait()
-        for ep in (rc_pty, nav_pty, ref_pty, vision_bridge, ib_bridge):
+        for ep in (rc_pty, nav_pty, ref_pty, vision_bridge, ib_bridge, diag_gimbal_bridge, diag_chassis_bridge):
             ep.close()
 
         if ballistics is not None:

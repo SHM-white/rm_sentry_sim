@@ -12,6 +12,8 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = Path("/home/shm-white/RM2026-AutoAim/configs/sentry.yaml")
+BALL_POOL_SIZE = 24
+BALL_PARK_POS = (0.0, 0.0, -10.0)
 CORNERS = np.array([[0, 0.0675, 0.028], [0, -0.0675, 0.028],
                     [0, -0.0675, -0.028], [0, 0.0675, -0.028]])
 LED_COLORS = {
@@ -65,6 +67,8 @@ def _add_assets(asset, color, texture):
                   specular="0.05", shininess="0.05", emission="0.6", rgba="1 1 1 1")
     ET.SubElement(asset, "material", name="target_body_mat", rgba="0.10 0.11 0.13 1",
                   specular="0", shininess="0")
+    ET.SubElement(asset, "material", name="ball_mat", rgba="0.82 0.96 0.22 1",
+                  emission="0.22", specular="0.35", shininess="0.4")
     for name, rgba in (("led_outer_mat", outer), ("led_core_mat", core)):
         ET.SubElement(asset, "material", name=name, rgba=rgba,
                       emission="1.0", specular="0", shininess="0")
@@ -136,12 +140,25 @@ def build_target_scene_xml(base_xml=ROOT / "models/sentry_lite.xml", output_path
         _geom(car, "0 0 0.31", "0.11 0.11 0.08", rgba="0.12 0.13 0.15 1")
         for k in range(4):
             _add_panel(car, k, r2 if k % 2 else r1, panel_z + (dz if k % 2 else 0))
+        park_pos = " ".join(f"{v:g}" for v in BALL_PARK_POS)
+        for i in range(BALL_POOL_SIZE):
+            ball = ET.SubElement(world, "body", name=f"ball_{i}", mocap="true", pos=park_pos)
+            _geom(ball, "0 0 0", "0.0085", kind="sphere", material="ball_mat")
         info.update(dist=dist, base_z=base_z, r1=r1, r2=r2, dz=dz, panel_z=panel_z,
-                    color=color, texture_path=texture)
+                    color=color, texture_path=texture, ball_pool_size=BALL_POOL_SIZE)
     output.parent.mkdir(parents=True, exist_ok=True)
     ET.indent(tree)
     tree.write(output, encoding="utf-8")
     return output, info
+
+
+def get_ball_mocap_ids(model) -> list[int]:
+    ids = []
+    for i in range(BALL_POOL_SIZE):
+        bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, f"ball_{i}")
+        if bid >= 0 and model.body_mocapid[bid] >= 0:
+            ids.append(int(model.body_mocapid[bid]))
+    return ids
 
 
 class TargetCarController:
@@ -217,6 +234,10 @@ def write_autoaim_sim_config(calib, output_path, *, template_path=TEMPLATE, enem
                   default_bullet_speed=bullet_speed, fire_thresh=0.012,
                   max_yaw_acc=30, max_pitch_acc=30)
     config[f"{yolo_name}_model_path"] = str(model_path)
+    # hw_bridge reserves local UDP 15000..15031 for Zephyr HIL; move OmniScope control off 15000.
+    rl = config.get("remote_logger")
+    if isinstance(rl, dict):
+        rl["control_port"] = 15100
     for key in ("camera_matrix", "distort_coeffs", "R_gimbal2imubody",
                 "R_camera2gimbal", "t_camera2gimbal"):
         config[key] = calib[key]

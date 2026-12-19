@@ -55,12 +55,14 @@ class VirtualSerialBridge:
         rx_delay_ms: float = 0.0,
         tx_delay_ms: float = 0.0,
         clocked: bool = False,
+        max_queue_bytes: int = 0,
     ) -> None:
         self.mcu_link = Path(mcu_link)
         self.mpc_link = Path(mpc_link)
         self._lock = threading.Lock()
         self._rx_delay_s = max(0.0, float(rx_delay_ms) * 1e-3)
         self._tx_delay_s = max(0.0, float(tx_delay_ms) * 1e-3)
+        self._max_queue_bytes = max(0, int(max_queue_bytes))
 
         self._mcu_master, self._mcu_slave = pty.openpty()
         self._mpc_master, self._mpc_slave = pty.openpty()
@@ -76,6 +78,8 @@ class VirtualSerialBridge:
         # Queues store (deliver_at_monotonic_s, bytes)
         self._mpc_to_mcu: collections.deque[tuple[float, bytes]] = collections.deque()
         self._mcu_to_mpc: collections.deque[tuple[float, bytes]] = collections.deque()
+        self._mpc_to_mcu_bytes = 0
+        self._mcu_to_mpc_bytes = 0
 
         self.bytes_mpc_to_mcu = 0
         self.bytes_mcu_to_mpc = 0
@@ -84,10 +88,26 @@ class VirtualSerialBridge:
         if not clocked:
             self._thread.start()
 
+    def _enqueue(self, is_rx: bool, deliver_t: float, chunk: bytes) -> None:
+        queue = self._mpc_to_mcu if is_rx else self._mcu_to_mpc
+        queue.append((deliver_t, chunk))
+        if is_rx:
+            self._mpc_to_mcu_bytes += len(chunk)
+            if self._max_queue_bytes > 0:
+                while self._mpc_to_mcu_bytes > self._max_queue_bytes and len(queue) > 1:
+                    _, dropped = queue.popleft()
+                    self._mpc_to_mcu_bytes -= len(dropped)
+        else:
+            self._mcu_to_mpc_bytes += len(chunk)
+            if self._max_queue_bytes > 0:
+                while self._mcu_to_mpc_bytes > self._max_queue_bytes and len(queue) > 1:
+                    _, dropped = queue.popleft()
+                    self._mcu_to_mpc_bytes -= len(dropped)
+
     def step(self, now: float) -> None:
         """Poll and deliver on the shared plant/firmware clock (no host thread)."""
-        for fd, queue, delay in ((self._mpc_master, self._mpc_to_mcu, self._rx_delay_s),
-                                  (self._mcu_master, self._mcu_to_mpc, self._tx_delay_s)):
+        for fd, is_rx, delay in ((self._mpc_master, True, self._rx_delay_s),
+                                 (self._mcu_master, False, self._tx_delay_s)):
             while True:
                 try:
                     chunk = os.read(fd, 4096)
@@ -95,7 +115,7 @@ class VirtualSerialBridge:
                     break
                 if not chunk:
                     break
-                queue.append((now + delay, chunk))
+                self._enqueue(is_rx, now + delay, chunk)
         self._flush_queue(self._mpc_to_mcu, self._mcu_master, now, is_rx=True)
         self._flush_queue(self._mcu_to_mpc, self._mpc_master, now, is_rx=False)
 
@@ -146,9 +166,9 @@ class VirtualSerialBridge:
                     if not chunk:
                         continue
                     if key.data == "mpc":
-                        self._mpc_to_mcu.append((now + rx_delay, chunk))
+                        self._enqueue(True, now + rx_delay, chunk)
                     else:
-                        self._mcu_to_mpc.append((now + tx_delay, chunk))
+                        self._enqueue(False, now + tx_delay, chunk)
 
                 self._flush_queue(self._mpc_to_mcu, self._mcu_master, now, is_rx=True)
                 self._flush_queue(self._mcu_to_mpc, self._mpc_master, now, is_rx=False)
@@ -170,8 +190,10 @@ class VirtualSerialBridge:
                     break
                 if is_rx:
                     self.bytes_mpc_to_mcu += written
+                    self._mpc_to_mcu_bytes -= written
                 else:
                     self.bytes_mcu_to_mpc += written
+                    self._mcu_to_mpc_bytes -= written
                 if written < len(payload):
                     queue[0] = (deliver_t, payload[written:])
                     break
@@ -179,7 +201,11 @@ class VirtualSerialBridge:
             except BlockingIOError:
                 break
             except OSError:
-                queue.popleft()
+                _, dropped = queue.popleft()
+                if is_rx:
+                    self._mpc_to_mcu_bytes -= len(dropped)
+                else:
+                    self._mcu_to_mpc_bytes -= len(dropped)
 
     def close(self) -> None:
         if self._stop.is_set():

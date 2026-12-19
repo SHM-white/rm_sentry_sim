@@ -39,17 +39,18 @@
 
 ---
 
-## 2. 一键图形化启动（推荐）
+## 2. 一键无参启动（唯一推荐入口）
 
 ```bash
 cd ~/rm_sentry_sim
 ./start.sh
 ```
 
-启动 [`sim/launcher.py`](sim/launcher.py) 图形化启动器（SSH 环境下自动回退为终端交互菜单），支持一键选择：
-- `skywalker_code` 固件分支（`main` / `dev` / `worktree`）并触发编译
-- 仿真模式：HIL 双板真实固件（`run_hil.py`）或直连 C++ 控制器（`run_sim.py`）
-- 初始模式（`Safe` / `Manual` / `Nav` / `Cruise` / `Cruise+Spin`）、TinyMPC 轨迹、串口延迟等参数
+无需传任何启动参数或环境变量。`start.sh` 会自动补齐 Python 依赖并打开 [`sim/launcher.py`](sim/launcher.py) 图形化启动器（SSH/无桌面环境下自动回退为终端交互菜单，直接回车即可一键开跑），默认预选**全套视觉自瞄闭环**：
+- **仿真场景**：全套视觉自瞄闭环（双板实固件 HIL + 4 装甲板靶车 + 1440×1080 离屏相机自动标定 + 自动拉起 `RM2026-AutoAim` YOLO/MPC + 弹道命中率统计）、独立双板 HIL 或直连 C++ 控制器
+- **物理逼真度**：默认加载实车云台噪声模型（`configs/realism_gimbal_real.yaml`），亦可一键切换标准物理仿真或现象复现预设（`repro_all` / `bug1` / `bug2` / `replay`）
+- **电控固件与自瞄自动编译**：一键切换 `skywalker_code` 分支（`dev` / `main` / `worktree`），启动前自动检测并编译缺失/过期固件与 `RM2026-AutoAim`
+- **记忆上次配置**：点击「🚀 一键启动仿真」后自动记住配置，停止时自动回收所有子进程并输出命中率统计（启动规范见 [`AGENTS.md`](AGENTS.md)）
 
 ---
 

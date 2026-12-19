@@ -1,5 +1,6 @@
 / {
 	aliases {
+		diagnostic-uart = &sim_uart_diag;
 		interboard-uart = &sim_uart_ib;
 		remote-uart = &sim_uart_rc;
 		vision-uart = &sim_uart_vision;
@@ -79,6 +80,12 @@
 		status = "okay";
 		current-speed = <115200>;
 		serial-port = "/tmp/rm_sentry_nav";
+	};
+
+	sim_uart_diag: sim_uart_diag {
+		compatible = "rm-sentry,hil-async-uart";
+		status = "okay";
+		serial-port = "/tmp/rm_sentry_diag_gimbal_mcu";
 	};
 };
 

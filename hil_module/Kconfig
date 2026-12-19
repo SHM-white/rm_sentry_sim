@@ -3,6 +3,7 @@ config RM_SENTRY_HIL_MUJOCO
     depends on BOARD_NATIVE_SIM
     select RM_SENTRY_HIL_CAN if CAN
     select RM_SENTRY_HIL_IMU if SENSOR
+    select RM_SENTRY_HIL_ASYNC_UART if SERIAL && UART_ASYNC_API
     help
       Enable UDP-backed simulated CAN and IMU drivers for MuJoCo HIL on native_sim,
       decoupled from skywalker_code so any firmware branch (main/dev) can be built unmodified.
@@ -22,3 +23,8 @@ config RM_SENTRY_HIL_IMU
     bool "rm_sentry_sim simulated UDP IMU sensor driver"
     depends on RM_SENTRY_HIL_MUJOCO && SENSOR
     default y if RM_SENTRY_HIL_MUJOCO && SENSOR
+
+config RM_SENTRY_HIL_ASYNC_UART
+    bool "rm_sentry_sim simulated async TTY UART driver"
+    depends on RM_SENTRY_HIL_MUJOCO && SERIAL
+    default y if RM_SENTRY_HIL_MUJOCO && SERIAL && UART_ASYNC_API

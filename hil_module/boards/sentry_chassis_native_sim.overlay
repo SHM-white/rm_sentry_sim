@@ -1,5 +1,6 @@
 / {
 	aliases {
+		diagnostic-uart = &sim_uart_diag;
 		interboard-uart = &sim_uart_ib;
 		referee-uart = &sim_uart_ref;
 		accel0 = &sim_imu_chassis;
@@ -62,6 +63,12 @@
 		status = "okay";
 		current-speed = <115200>;
 		serial-port = "/tmp/rm_sentry_ref";
+	};
+
+	sim_uart_diag: sim_uart_diag {
+		compatible = "rm-sentry,hil-async-uart";
+		status = "okay";
+		serial-port = "/tmp/rm_sentry_diag_chassis_mcu";
 	};
 };
 
