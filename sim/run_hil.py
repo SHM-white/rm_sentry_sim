@@ -27,6 +27,9 @@ import tty
 from pathlib import Path
 from typing import Any
 
+if "--camera-stream" in sys.argv and sys.platform == "linux" and not os.environ.get("DISPLAY"):
+    os.environ.setdefault("MUJOCO_GL", "egl")
+
 import mujoco
 import numpy as np
 
@@ -233,8 +236,29 @@ def main() -> int:
     parser.add_argument("--no-tty-keys", action="store_true", help="Disable terminal direct keyboard controls")
     parser.add_argument("--duration", type=float, default=0.0)
     parser.add_argument("--fw-logs", action="store_true", help="Print stdout from both Zephyr executables")
+    vision = parser.add_argument_group("competition scene and offscreen camera")
+    vision.add_argument("--target-car", action="store_true")
+    vision.add_argument("--target-color", choices=("red", "blue"), default="red")
+    vision.add_argument("--target-mode", choices=("static", "spin", "strafe_spin"), default="spin")
+    vision.add_argument("--target-dist", type=float, default=3.2)
+    vision.add_argument("--target-omega", type=float, default=3.0)
+    vision.add_argument("--camera-stream", action="store_true")
+    vision.add_argument("--camera-fps", type=float, default=30.0)
+    vision.add_argument("--camera-socket", default="/tmp/rm_sentry_cam.sock")
+    vision.add_argument("--camera-width", type=int, default=1440)
+    vision.add_argument("--camera-height", type=int, default=1080)
+    vision.add_argument("--camera-noise", type=float, default=2.0)
+    vision.add_argument("--auto-calibrate-config", type=Path)
+    vision.add_argument("--yolo-name", default="yolov5")
+    vision.add_argument("--yolo-model", default="assets/yolov5.xml")
+    vision.add_argument("--bullet-speed", type=float, default=15.0)
+    vision.add_argument("--stats-json", type=Path)
     args = parser.parse_args()
     _apply_preset(args)
+    if args.camera_stream and (not math.isfinite(args.camera_fps) or args.camera_fps <= 0):
+        parser.error("--camera-fps must be finite and positive")
+    if args.camera_width <= 0 or args.camera_height <= 0 or args.camera_noise < 0:
+        parser.error("camera dimensions must be positive and noise nonnegative")
     if not math.isfinite(args.diagnostic_stall_ms) or args.diagnostic_stall_ms < 0:
         parser.error("--diagnostic-stall-ms must be finite and nonnegative")
     if args.replay_csv and args.with_mpc:
@@ -276,6 +300,15 @@ def main() -> int:
 
     fw_label = _load_firmware_label()
 
+    target = ballistics = camera = tracking = None
+    if args.target_car or args.camera_stream or args.auto_calibrate_config:
+        import target_scene
+
+        scene_path, _ = target_scene.build_target_scene_xml(
+            args.model, width=args.camera_width, height=args.camera_height,
+            dist=args.target_dist, color=args.target_color, include_target=args.target_car)
+        args.model = str(scene_path)
+
     # Create all virtual serial ports BEFORE launching Zephyr processes
     fw_clock = NativeClock() if args.firmware_clock == "lockstep" else None
     ib_bridge = VirtualSerialBridge("/tmp/rm_sentry_ib_g", "/tmp/rm_sentry_ib_c", rx_delay_ms=0.5, tx_delay_ms=0.5,
@@ -290,6 +323,24 @@ def main() -> int:
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
     model.opt.timestep = 0.001  # 1000 Hz physics
+
+    if args.target_car:
+        from ballistics import BallisticTracker
+
+        target = target_scene.TargetCarController(model, mode=args.target_mode, omega=args.target_omega)
+        ballistics = BallisticTracker(bullet_speed=args.bullet_speed)
+        muzzle_id = model.site("muzzle_site").id
+    if args.auto_calibrate_config:
+        calib = target_scene.compute_sim_camera_calibration(
+            model, data, width=args.camera_width, height=args.camera_height)
+        target_scene.write_autoaim_sim_config(
+            calib, args.auto_calibrate_config, enemy_color=args.target_color,
+            socket_path=args.camera_socket, bullet_speed=args.bullet_speed,
+            yolo_name=args.yolo_name, model_path=args.yolo_model)
+    if args.camera_stream:
+        camera_period = max(1, int(round(1000 / args.camera_fps)))
+        if target is not None:
+            tracking = target_scene.TrackingStats(model, args.camera_width, args.camera_height)
 
     hw = CanImuHwBridge(model, data, noise_enabled=not args.no_noise, noise_scale=args.noise_scale, **bridge_options)
     dr16 = Dr16Emulator(target_mode=args.start_mode, realism=bridge_options.get("realism"))
@@ -582,8 +633,17 @@ def main() -> int:
     feedback_gap_ms = 0.0
     feedback_skipped = 0
     wall_lag_ms = 0.0
+    run_start = wall_t0
 
     try:
+        if args.camera_stream:
+            from camera_server import SimCameraServer
+
+            camera = SimCameraServer(model, width=args.camera_width, height=args.camera_height,
+                                     socket_path=args.camera_socket, pixel_noise_std=args.camera_noise)
+            # Exclude GL context creation from the first absolute pacing deadline.
+            run_start = wall_t0 = time.monotonic()
+            last_feedback_wall = wall_t0 - 0.002
         while running:
             if viewer is not None and not viewer.is_running():
                 break
@@ -599,6 +659,8 @@ def main() -> int:
 
             if reset_req:
                 mujoco.mj_resetData(model, data)
+                if ballistics is not None:
+                    ballistics.clear_active()
                 mujoco.mj_forward(model, data)
                 wall_t0 = time.monotonic() - data.time
                 reset_req = False
@@ -631,10 +693,19 @@ def main() -> int:
                 # until all three have completed this millisecond.
                 fw_clock.start_step(clock_time)
             hw.apply_controls(0.001)
+            if target is not None:
+                target.step(data, data.time + model.opt.timestep)
             mujoco.mj_step(model, data)
             step_idx += 1
             if fw_clock is not None:
                 fw_clock.finish_step()
+
+            if target is not None:
+                step_start = data.time - model.opt.timestep
+                for _ in range(hw.pop_released_shots()):
+                    ballistics.spawn_from_muzzle(data, muzzle_id, step_start)
+                poses = target.get_panel_world_poses(data)
+                ballistics.step(model.opt.timestep, step_start, poses)
 
             # 500 Hz CAN/IMU feedback to both Zephyr processes
             if step_idx % 2 == 0:
@@ -716,6 +787,11 @@ def main() -> int:
             if args.diagnostic_stall_ms and step_idx % 33 == 0:
                 time.sleep(args.diagnostic_stall_ms / 1000)
 
+            if camera is not None and step_idx % camera_period == 0:
+                if tracking is not None:
+                    tracking.observe(data, poses)
+                camera.render_and_publish(data)
+
             # Absolute deadlines; never hide an overrun by resetting the clock.
             if step_idx % args.pace_steps == 0:
                 target_wall = wall_t0 + data.time
@@ -749,6 +825,9 @@ def main() -> int:
             if args.duration > 0.0 and data.time >= args.duration:
                 break
     finally:
+        elapsed_s = time.monotonic() - run_start
+        if camera is not None:
+            camera.close()
         tty_keys.close()
         panel.close()
         if viewer is not None:
@@ -768,6 +847,19 @@ def main() -> int:
                     proc.wait()
         for ep in (rc_pty, nav_pty, ref_pty, vision_bridge, ib_bridge):
             ep.close()
+
+        if ballistics is not None:
+            print("[HIL] Ballistics", json.dumps(ballistics.summary()), flush=True)
+        if args.stats_json:
+            stats = dict(
+                runtime=dict(steps=step_idx, sim_time_s=float(data.time), wall_time_s=elapsed_s,
+                             firmware_clock=args.firmware_clock, feedback_skipped=feedback_skipped),
+                camera=camera.summary() if camera else {},
+                tracking=tracking.summary() if tracking else {},
+                ballistics=ballistics.summary() if ballistics else {},
+            )
+            args.stats_json.parent.mkdir(parents=True, exist_ok=True)
+            args.stats_json.write_text(json.dumps(stats, indent=2) + "\n", encoding="utf-8")
 
     return 0
 

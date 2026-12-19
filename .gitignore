@@ -8,3 +8,5 @@ tests/output/*.png
 *.csv
 # 实车录制数据需要随分支保存（回放/复现用），其余 CSV 输出仍忽略
 !data/real_runs/*.csv
+# 靶车装甲板纹理（运行时由 target_scene.py 自动生成）
+assets/panel_*.png

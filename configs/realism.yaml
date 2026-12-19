@@ -13,8 +13,8 @@ scale: 1.0
 head_yaw_drift_rad_s: 0.0
 
 # Native velocity motor: delayed CAN/encoder, imperfect torque and transmission.
-# These CAN settings also serve as defaults for other buses; small Yaw overrides
-# its own settings below. Delays apply once, rounded up on the 1 kHz timeline.
+# Other buses inherit these CAN settings unless overridden by small yaw or pitch.
+# Delays apply once, rounded up on the 1 kHz timeline.
 big_yaw:
   cmd_delay_ms: 1.2             # ms
   cmd_jitter_ms: 0.15          # ms, uniform positive jitter
@@ -53,6 +53,28 @@ small_yaw:
   encoder_zero_drift_rad_s: 0.0
   encoder_zero_drift_ramp_rad_s2: 0.0
   encoder_zero_drift_ramp_delay_s: 0.0
+  drop_prob: 0.001
+
+# Pitch MIT control and CAN feedback share one delayed encoder sample.
+# Omit this section to retain the legacy pitch model.
+pitch:
+  cmd_delay_ms: 1.5
+  cmd_jitter_ms: 0.25
+  fb_delay_ms: 1.0
+  fb_pos_lsb_rad: 3.8e-4
+  fb_vel_lsb_rad_s: 0.0146
+  fb_pos_noise_rad: 6.0e-4
+  fb_vel_noise_rad_s: 0.04
+  torque_tau_ms: 2.0
+  torque_ripple_frac: 0.04
+  torque_quant_nm: 0.005
+  cogging_nm: 0.04
+  cogging_cycles_per_rev: 12
+  coulomb_nm: 0.06
+  stiction_nm: 0.10
+  viscous_nm_per_rad_s: 0.04
+  backlash_rad: 0.002
+  encoder_zero_err_rad: 0.002
   drop_prob: 0.001
 
 # Head DM-IMU: retains legacy noise/vibration and 4 ms/250 Hz pipeline.

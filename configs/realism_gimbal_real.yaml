@@ -1,0 +1,28 @@
+# Gimbal tuning preset. Unlisted parameters use the dataclass defaults.
+enabled: true
+seed: 123
+scale: 1.0
+
+small_yaw:
+  viscous_nm_per_rad_s: 0.28
+
+big_yaw:
+  torque_tau_ms: 8.0
+
+# Start with the balanced pitch encoder and transmission parameters.
+pitch:
+  fb_vel_noise_rad_s: 0.04
+  torque_tau_ms: 2.0
+  torque_ripple_frac: 0.04
+  cogging_nm: 0.04
+  cogging_cycles_per_rev: 12
+  coulomb_nm: 0.06
+  stiction_nm: 0.10
+  viscous_nm_per_rad_s: 0.04
+  backlash_rad: 0.002
+
+head_imu:
+  gyro_hf_noise_rad_s: 0.032
+  gyro_vib_torque_gain: 0.015
+  quat_noise_rad: 0.0020
+  gyro_turn_on_bias_scale: 0.2

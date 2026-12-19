@@ -212,10 +212,17 @@ class CanImuHwBridge:
         self.big_yaw_pi_int = 0.0
         self.big_yaw_last_trq = 0.0
 
-        # Shooter dummy motor velocities (for ShooterExecutor health)
+        # CAN1 rollers are direct drive. Indexer state is at the output shaft.
+        self.fric_cmd_a = [0.0, 0.0]
+        self.dial_cmd_a = 0.0
+        self.fric_pos = [0.0, 0.0]
         self.fric_vel = [0.0, 0.0]
-        self.dial_vel = 0.0
         self.dial_pos = 0.0
+        self.dial_vel = 0.0
+        self._dial_next_shot_rad = TWO_PI / 9.0
+        self.shots_released = 0
+        self._shots_popped = 0
+        self.shooter_ready = False
 
         self.can_rx_count = 0
         self.can_tx_count = 0
@@ -255,18 +262,30 @@ class CanImuHwBridge:
         self._steer_encoder_play = [Backlash(c.chassis.steer_backlash_rad * s) for _ in range(4)]
         self._sy_gear = float(self.model.actuator_gear[self.act_sy, 0])
         self._transmissions = {}
-        for name, dof, half_play in (
+        transmissions = [
             ("by", self.by_qvel, c.big_yaw.backlash_rad * s),
             ("sy", self.sy_qvel, c.small_yaw.backlash_rad * s),
             *((f"steer{i}", dof, c.chassis.steer_backlash_rad * s) for i, dof in enumerate(self.steer_qvel)),
-        ):
+        ]
+        self._realism_dofs = [self.by_qvel, self.sy_qvel, *self.steer_qvel, *self.drive_qvel]
+        self._motor_cmd_queues = [self._sy_cmd_q, self._by_cmd_q]
+        if c.pitch is not None:
+            self._pitch_cmd_q = deque()
+            self._motor_cmd_queues.append(self._pitch_cmd_q)
+            self._pitch_fb_q = deque()
+            self._pitch_zero_error = float(self.realism_rng.normal(0, c.pitch.encoder_zero_err_rad * s))
+            self._pitch_fb = self._read_realism_pitch_feedback()
+            self._pitch_lag = FirstOrderLag(c.pitch.torque_tau_ms * s / 1000)
+            self._pitch_friction = Stiction(c.pitch.coulomb_nm * s, c.pitch.stiction_nm * s)
+            transmissions.append(("pitch", self.p_qvel, c.pitch.backlash_rad * s))
+            self._realism_dofs.append(self.p_qvel)
+        for name, dof, half_play in transmissions:
             play = Backlash(half_play)
             play.transmit(0.0)
             self._transmissions[name] = {
                 "play": play, "speed": 0.0, "dof": dof,
                 "inertia": max(1e-4, float(self.model.dof_armature[dof])),
             }
-        self._realism_dofs = [self.by_qvel, self.sy_qvel, *self.steer_qvel, *self.drive_qvel]
 
         # All new sensor randomness shares the independently seeded generator.
         self._imu_states = {}
@@ -288,12 +307,13 @@ class CanImuHwBridge:
         self.head_gyro_bias *= s * c.head_imu.gyro_turn_on_bias_scale
         self.car_gyro_bias *= s * (c.carrier_imu or c.body_imu).gyro_turn_on_bias_scale
         self.ch_gyro_bias *= s * (c.chassis_imu or c.body_imu).gyro_turn_on_bias_scale
-        self._pitch_backlash_half *= s
-        self._cmd_delay_ticks = int(math.ceil(self._cmd_delay_ticks * s))
-        self._pitch_mit_q = deque(
-            [(0.0, 0.0, 0.0, 0.0, 0.0)] * self._cmd_delay_ticks,
-            maxlen=max(1, self._cmd_delay_ticks),
-        )
+        if c.pitch is None:
+            self._pitch_backlash_half *= s
+            self._cmd_delay_ticks = int(math.ceil(self._cmd_delay_ticks * s))
+            self._pitch_mit_q = deque(
+                [(0.0, 0.0, 0.0, 0.0, 0.0)] * self._cmd_delay_ticks,
+                maxlen=max(1, self._cmd_delay_ticks),
+            )
         self._head_imu_q = deque()  # time-stamped samples, including during acquisition jitter
         self._head_imu_last = None
         self._realism_head_send = False
@@ -350,7 +370,10 @@ class CanImuHwBridge:
             data = raw[:dlc]
             is_sy = (board_id, bus_id, can_id) == (0, 1, 0x2FE)
             is_by = (board_id, bus_id, can_id) == (1, 3, 0x206)
+            is_pitch = (board_id, bus_id, can_id) == (0, 2, 0x001)
             cfg = c.small_yaw if is_sy else c.big_yaw
+            if is_pitch and c.pitch is not None:
+                cfg = c.pitch
             state_frame = dlc == 8 and data[:7] == b"\xff" * 7 and data[7] in (0xFC, 0xFD, 0xFB)
             if not state_frame and self._realism_drop(cfg.drop_prob):
                 continue
@@ -366,12 +389,14 @@ class CanImuHwBridge:
                 self._sy_cmd_q.append(entry)
             elif is_by:
                 self._by_cmd_q.append(entry)
+            elif is_pitch and c.pitch is not None:
+                self._pitch_cmd_q.append(entry)
             else:
                 heapq.heappush(self._can_cmd_q, entry)
         ready = []
         while self._can_cmd_q and self._can_cmd_q[0][0] <= self._realism_tick:
             ready.append(heapq.heappop(self._can_cmd_q))
-        for queue in (self._sy_cmd_q, self._by_cmd_q):
+        for queue in self._motor_cmd_queues:
             while queue and queue[0][0] <= self._realism_tick:
                 ready.append(queue.popleft())
         for _, _, decoded in sorted(ready):
@@ -389,6 +414,15 @@ class CanImuHwBridge:
         return (float(self._realism_quantize(pos, cfg.fb_pos_lsb_rad)),
                 float(self._realism_quantize(vel, cfg.fb_vel_lsb_rad_s)))
 
+    def _read_realism_pitch_feedback(self) -> tuple[float, float]:
+        cfg, s = self.realism.pitch, self.realism.scale
+        pos = PITCH_HORIZ_RAD + PITCH_DIR * float(self.data.qpos[self.p_qpos]) + self._pitch_zero_error
+        vel = PITCH_DIR * float(self.data.qvel[self.p_qvel])
+        pos += float(self.realism_rng.normal(0, cfg.fb_pos_noise_rad * s))
+        vel += float(self.realism_rng.normal(0, cfg.fb_vel_noise_rad_s * s))
+        return (float(self._realism_quantize(pos, cfg.fb_pos_lsb_rad)),
+                float(self._realism_quantize(vel, cfg.fb_vel_lsb_rad_s)))
+
     def _prepare_realism_step(self, dt_s: float) -> None:
         c = self.realism
         if c is None:
@@ -401,6 +435,11 @@ class CanImuHwBridge:
         self._by_fb_q.append((due, self._read_realism_big_yaw_feedback()))
         while self._by_fb_q and self._by_fb_q[0][0] <= self._realism_time + 1e-12:
             _, self._by_fb = self._by_fb_q.popleft()
+        if c.pitch is not None:
+            due = self._realism_time + c.pitch.fb_delay_ms * c.scale / 1000
+            self._pitch_fb_q.append((due, self._read_realism_pitch_feedback()))
+            while self._pitch_fb_q and self._pitch_fb_q[0][0] <= self._realism_time + 1e-12:
+                _, self._pitch_fb = self._pitch_fb_q.popleft()
 
     def _transmit_realism_torque(self, name, demand, dt_s):
         if self.realism is None:
@@ -462,6 +501,27 @@ class CanImuHwBridge:
         self.data.ctrl[self.act_sy] = torque / self._sy_gear
         self._apply_realism_joint("sy", torque, float(self.data.qvel[self.sy_qvel]), dt_s,
                                   self._sy_friction, cfg.viscous_nm_per_rad_s * s)
+
+    def _apply_realism_pitch(self, dt_s: float) -> None:
+        cfg, s = self.realism.pitch, self.realism.scale
+        qd_p = float(self.data.qvel[self.p_qvel])
+        if self.pitch_enabled:
+            q_p = float(self.data.qpos[self.p_qpos])
+            enc_p, enc_vp = self._pitch_fb
+            p_des, v_des, kp, kd, t_ff = self.pitch_mit
+            target = _clamp(kp * (p_des - enc_p) + kd * (v_des - enc_vp) + t_ff, -10.0, 10.0)
+            torque = self._pitch_lag.step(target, dt_s)
+            torque += float(self.realism_rng.normal(0, abs(torque) * cfg.torque_ripple_frac * s))
+            torque += cfg.cogging_nm * s * math.sin(cfg.cogging_cycles_per_rev * q_p)
+            torque = _clamp(float(self._realism_quantize(torque, cfg.torque_quant_nm)), -10.0, 10.0)
+        else:
+            self._pitch_lag.value = 0.0
+            torque = 0.0
+        self.pitch_last_trq = torque
+        demand = PITCH_DIR * torque
+        self.data.ctrl[self.act_p] = demand
+        self._apply_realism_joint("pitch", demand, qd_p, dt_s, self._pitch_friction,
+                                  cfg.viscous_nm_per_rad_s * s)
 
     def _apply_realism_big_yaw(self, dt_s):
         c = self.realism
@@ -554,7 +614,13 @@ class CanImuHwBridge:
             gyro += self.head_gyro_bias + self.realism_rng.normal(0, (0.012 + vib) * self.noise_scale * c.scale, size=3)
             accel += self.realism_rng.normal(0, (0.15 + 0.08 * abs(self.pitch_last_trq)) * self.noise_scale * c.scale, size=3)
             quat = _perturb_quat(quat, self.realism_rng.normal(0, 0.0012 * self.noise_scale * c.scale, size=3))
-        gyro = self._realism_quantize(gyro, c.head_imu.gyro_lsb_rad_s)
+        if cfg.gyro_hf_noise_rad_s > 0 or cfg.gyro_vib_torque_gain > 0:
+            effort = abs(self.pitch_last_trq) + abs(self.small_yaw_cmd_a) + 0.3 * abs(self.big_yaw_last_trq)
+            sigma = (cfg.gyro_hf_noise_rad_s + cfg.gyro_vib_torque_gain * effort) * c.scale
+            gyro += self.realism_rng.normal(0, sigma, size=3)
+        if cfg.quat_noise_rad > 0:
+            quat = _perturb_quat(quat, self.realism_rng.normal(0, cfg.quat_noise_rad * c.scale, size=3))
+        gyro = self._realism_quantize(gyro, cfg.gyro_lsb_rad_s)
         if valid:
             self._head_imu_q.append((self._realism_imu_time + 0.004 * c.scale, (quat, gyro, accel)))
         fresh = False
@@ -577,6 +643,8 @@ class CanImuHwBridge:
                 cfg = self.realism.small_yaw
             elif (board_id, bus_id, can_id) == (1, 3, 0x011):
                 cfg = self.realism.big_yaw
+            elif (board_id, bus_id, can_id) == (0, 2, 0x000):
+                cfg = self.realism.pitch
             if cfg is not None and self._realism_drop(cfg.drop_prob):
                 return False
         if not self._feedback_transmit:
@@ -616,6 +684,11 @@ class CanImuHwBridge:
                 # GM6020 ID 7 is slot 2 (bytes 4..6)
                 cur_raw = struct.unpack_from(">h", data, 4)[0]
                 self.small_yaw_cmd_a = _clamp(cur_raw * 3.0 / 16384.0, -3.0, 3.0)
+            elif bus_id == 1 and can_id == 0x200 and dlc == 8:
+                left, right, _, dial = struct.unpack(">4h", data)
+                self.fric_cmd_a[0] = _clamp(left * 20.0 / 16384.0, -20.0, 20.0)
+                self.fric_cmd_a[1] = _clamp(right * 20.0 / 16384.0, -20.0, 20.0)
+                self.dial_cmd_a = _clamp(dial * 10.0 / 10000.0, -10.0, 10.0)
             elif bus_id == 2 and can_id == 0x001 and dlc == 8:
                 if data[:7] == b"\xff" * 7:
                     cmd = data[7]
@@ -663,31 +736,28 @@ class CanImuHwBridge:
                 elif dlc >= 4:
                     self.big_yaw_vel_cmd_enc = _clamp(struct.unpack_from("<f", data, 0)[0], -30.0, 30.0)
 
-    def apply_controls(self, dt_s: float) -> None:
-        rng = self.rng if self.realism is None else self.realism_rng
-        noise_scale = self.noise_scale if self.realism is None else self.noise_scale * self.realism.scale
-        if self.realism is not None:
-            self._prepare_realism_step(dt_s)
-        # 1. Swerve Steer & Drive
-        for i in range(4):
-            self.data.ctrl[self.act_steer[i]] = STEER_DIRS[i] * self.steer_cmd_a[i]
-            self.data.ctrl[self.act_drive[i]] = WHEEL_DIRS[i] * self.drive_cmd_a[i]
+    def _step_shooter_motors(self, dt_s: float) -> None:
+        for i in (0, 1):
+            alpha = (0.12 * self.fric_cmd_a[i] - 0.00018 * self.fric_vel[i]) / 0.00006
+            self.fric_vel[i] = _clamp(self.fric_vel[i] + alpha * dt_s, -2000.0, 2000.0)
+            self.fric_pos[i] += self.fric_vel[i] * dt_s
 
-        # 2. Small Yaw (with optional CAN command delay + current ripple)
-        if self.realism is not None:
-            self._apply_realism_chassis(dt_s)
-            self._apply_realism_small_yaw(dt_s)
-        else:
-            if self._cmd_delay_ticks > 0:
-                self._sy_cmd_q.append(self.small_yaw_cmd_a)
-                sy_cmd = self._sy_cmd_q.popleft()
-            else:
-                sy_cmd = self.small_yaw_cmd_a
-            if self.noise_enabled and abs(sy_cmd) > 1e-4:
-                sy_cmd = _clamp(sy_cmd + float(rng.normal(0.0, 0.02 * noise_scale)), -3.0, 3.0)
-            self.data.ctrl[self.act_sy] = SMALL_YAW_DIR * sy_cmd
+        alpha_d = (0.55 * self.dial_cmd_a - 0.08 * self.dial_vel) / 0.004
+        self.dial_vel = _clamp(self.dial_vel + alpha_d * dt_s, -30.0, 30.0)
+        self.dial_pos += self.dial_vel * dt_s
+        self.shooter_ready = abs(self.fric_vel[0]) >= 400.0 and abs(self.fric_vel[1]) >= 400.0
+        # Consume each forward tooth crossing even when the rollers are below speed.
+        while self.dial_pos >= self._dial_next_shot_rad:
+            self._dial_next_shot_rad += TWO_PI / 9.0
+            if self.shooter_ready:
+                self.shots_released += 1
 
-        # 3. Pitch DM-J4310 MIT (with optional CAN delay, noisy rotor velocity in kd, torque ripple & backlash)
+    def pop_released_shots(self) -> int:
+        count = self.shots_released - self._shots_popped
+        self._shots_popped = self.shots_released
+        return count
+
+    def _apply_legacy_pitch(self, dt_s: float, rng, noise_scale: float) -> None:
         q_p = float(self.data.qpos[self.p_qpos])
         qd_p = float(self.data.qvel[self.p_qvel])
         if self._cmd_delay_ticks > 0:
@@ -719,6 +789,37 @@ class CanImuHwBridge:
             self.pitch_last_trq = 0.0
             self.data.ctrl[self.act_p] = 0.0
 
+    def apply_controls(self, dt_s: float) -> None:
+        self._step_shooter_motors(dt_s)
+        rng = self.rng if self.realism is None else self.realism_rng
+        noise_scale = self.noise_scale if self.realism is None else self.noise_scale * self.realism.scale
+        if self.realism is not None:
+            self._prepare_realism_step(dt_s)
+        # 1. Swerve Steer & Drive
+        for i in range(4):
+            self.data.ctrl[self.act_steer[i]] = STEER_DIRS[i] * self.steer_cmd_a[i]
+            self.data.ctrl[self.act_drive[i]] = WHEEL_DIRS[i] * self.drive_cmd_a[i]
+
+        # 2. Small Yaw (with optional CAN command delay + current ripple)
+        if self.realism is not None:
+            self._apply_realism_chassis(dt_s)
+            self._apply_realism_small_yaw(dt_s)
+        else:
+            if self._cmd_delay_ticks > 0:
+                self._sy_cmd_q.append(self.small_yaw_cmd_a)
+                sy_cmd = self._sy_cmd_q.popleft()
+            else:
+                sy_cmd = self.small_yaw_cmd_a
+            if self.noise_enabled and abs(sy_cmd) > 1e-4:
+                sy_cmd = _clamp(sy_cmd + float(rng.normal(0.0, 0.02 * noise_scale)), -3.0, 3.0)
+            self.data.ctrl[self.act_sy] = SMALL_YAW_DIR * sy_cmd
+
+        # 3. Scheduled pitch commands have already passed through the CAN delay.
+        if self.realism is not None and self.realism.pitch is not None:
+            self._apply_realism_pitch(dt_s)
+        else:
+            self._apply_legacy_pitch(dt_s, rng, noise_scale)
+
         # 4. Big Yaw DM-J4310 Native Velocity Loop
         if self.realism is not None:
             self._apply_realism_big_yaw(dt_s)
@@ -745,7 +846,7 @@ class CanImuHwBridge:
         self._feedback_transmit = transmit
         rng = self.rng if self.realism is None else self.realism_rng
         noise_scale = self.noise_scale if self.realism is None else self.noise_scale * self.realism.scale
-        # Gimbal CAN1: small_yaw (0x20B) + shooter dummy (0x201, 0x202, 0x204)
+        # Gimbal CAN1: small yaw, direct-drive rollers and geared indexer.
         q_sy = float(self.data.qpos[self.sy_qpos])
         qd_sy = float(self.data.qvel[self.sy_qvel])
         if self.realism is not None:
@@ -761,18 +862,28 @@ class CanImuHwBridge:
         sy_rpm = int(round(SMALL_YAW_DIR * qd_sy * 60.0 / TWO_PI))
         if self._send_can(15011, 0, 1, 0x20B, _encode_dji_fb(sy_ticks, sy_rpm, int(self.small_yaw_cmd_a * 16384.0 / 3.0))):
             self.small_yaw_enc_rel_rad = ((sy_ticks - SMALL_YAW_ZERO_TICKS + 4096) % 8192 - 4096) * TWO_PI / 8192
-        self._send_can(15011, 0, 1, 0x201, _encode_dji_fb(0, 0, 0))
-        self._send_can(15011, 0, 1, 0x202, _encode_dji_fb(0, 0, 0))
-        self._send_can(15011, 0, 1, 0x204, _encode_dji_fb(0, 0, 0))
+        for i, can_id in enumerate((0x201, 0x202)):
+            ticks = int(round(self.fric_pos[i] * 8192.0 / TWO_PI)) % 8192
+            rpm = int(round(self.fric_vel[i] * 60.0 / TWO_PI))
+            cur = int(self.fric_cmd_a[i] * 16384.0 / 20.0)
+            self._send_can(15011, 0, 1, can_id, _encode_dji_fb(ticks, rpm, cur))
+        ticks = int(round(36.0 * self.dial_pos * 8192.0 / TWO_PI)) % 8192
+        rpm = int(round(36.0 * self.dial_vel * 60.0 / TWO_PI))
+        cur = int(self.dial_cmd_a * 10000.0 / 10.0)
+        self._send_can(15011, 0, 1, 0x204, _encode_dji_fb(ticks, rpm, cur))
 
         # Gimbal CAN2: pitch DM-J4310 (0x000)
-        q_p = float(self.data.qpos[self.p_qpos])
-        qd_p = float(self.data.qvel[self.p_qvel])
-        if self.noise_enabled:
-            q_p += float(rng.normal(0.0, 0.0006 * noise_scale))
-            qd_p += float(rng.normal(0.0, 0.035 * noise_scale))
-        p_enc = PITCH_HORIZ_RAD + PITCH_DIR * q_p
-        self._send_can(15012, 0, 2, 0x000, _encode_dm_fb(1, self.pitch_enabled, p_enc, PITCH_DIR * qd_p, self.pitch_last_trq))
+        if self.realism is not None and self.realism.pitch is not None:
+            p_enc, p_vel = self._pitch_fb
+        else:
+            q_p = float(self.data.qpos[self.p_qpos])
+            qd_p = float(self.data.qvel[self.p_qvel])
+            if self.noise_enabled:
+                q_p += float(rng.normal(0.0, 0.0006 * noise_scale))
+                qd_p += float(rng.normal(0.0, 0.035 * noise_scale))
+            p_enc = PITCH_HORIZ_RAD + PITCH_DIR * q_p
+            p_vel = PITCH_DIR * qd_p
+        self._send_can(15012, 0, 2, 0x000, _encode_dm_fb(1, self.pitch_enabled, p_enc, p_vel, self.pitch_last_trq))
 
         # Gimbal CAN3: Head DM-IMU (0x11) accel, gyro, quaternion
         # With noise enabled: realistic 250 Hz active-report cadence, 4 ms pipeline delay,

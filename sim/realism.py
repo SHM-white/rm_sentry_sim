@@ -54,6 +54,28 @@ class SmallYawRealism:
 
 
 @dataclass
+class PitchRealism:
+    cmd_delay_ms: float = 1.5
+    cmd_jitter_ms: float = 0.25
+    fb_delay_ms: float = 1.0
+    fb_pos_lsb_rad: float = 3.8e-4
+    fb_vel_lsb_rad_s: float = 0.0146
+    fb_pos_noise_rad: float = 6.0e-4
+    fb_vel_noise_rad_s: float = 0.04
+    torque_tau_ms: float = 2.0
+    torque_ripple_frac: float = 0.04
+    torque_quant_nm: float = 0.005
+    cogging_nm: float = 0.04
+    cogging_cycles_per_rev: int = 12
+    coulomb_nm: float = 0.06
+    stiction_nm: float = 0.10
+    viscous_nm_per_rad_s: float = 0.04
+    backlash_rad: float = 0.002
+    encoder_zero_err_rad: float = 0.002
+    drop_prob: float = 0.001
+
+
+@dataclass
 class ImuRealism:
     gyro_bias_rw_rad_s_sqrt_s: float = 5e-4       # (rad/s)/sqrt(s)
     gyro_bias_instability_rad_s: float = 1.5e-3  # rad/s, stationary RMS, 30 s correlation
@@ -73,6 +95,9 @@ class ImuRealism:
     gyro_z_bias_ramp_max_rad_s: float = 0.0
     # 上电随机常偏的保留比例；0 = 认为传感器侧已做上电零偏补偿（只留噪声/慢漂）
     gyro_turn_on_bias_scale: float = 1.0
+    gyro_hf_noise_rad_s: float = 0.0  # extra head gyro RMS per axis
+    gyro_vib_torque_gain: float = 0.0  # gyro RMS per unit of motor effort
+    quat_noise_rad: float = 0.0  # extra head attitude RMS per axis
 
 
 @dataclass
@@ -107,6 +132,7 @@ class RealismConfig:
     chassis_imu: ImuRealism | None = None
     rc: RcRealism = field(default_factory=RcRealism)
     chassis: ChassisRealism = field(default_factory=ChassisRealism)
+    pitch: PitchRealism | None = None  # omitted sections retain legacy MIT timing and noise
 
     def active(self) -> bool:
         return self.enabled and self.scale > 0.0
@@ -127,6 +153,9 @@ def _override(config, values: dict, prefix: str = "") -> None:
         label = f"{prefix}{name}"
         if previous is None and name in ("carrier_imu", "chassis_imu"):
             previous = replace(config.body_imu)
+            setattr(config, name, previous)
+        elif previous is None and name == "pitch":
+            previous = PitchRealism()
             setattr(config, name, previous)
         if hasattr(previous, "__dataclass_fields__"):
             _override(previous, value, label + ".")
