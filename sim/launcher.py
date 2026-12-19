@@ -38,6 +38,7 @@ PREFS_VERSION = 4
 # (key, display_label, hil_preset, realism_rel_path_for_preset_off)
 REALISM_PROFILES: list[tuple[str, str, str, str | None]] = [
     ("gimbal_real", "实车云台逼真度（推荐，含云台噪声/摩擦/振动）", "off", "configs/realism_gimbal_real.yaml"),
+    ("big_yaw_belt_play", "大Yaw同步带虚位（未张紧皮带间隙+弹性冲击）", "off", "configs/realism_big_yaw_belt_play.yaml"),
     ("standard", "标准物理仿真（基础噪声，无额外复现项）", "off", None),
     ("repro_all", "故障复现全集（现象1零漂 + 现象2大Yaw滞后）", "all", "configs/fidelity/repro_all.yaml"),
     ("repro_bug1", "复现现象1（carrier IMU 零偏漂移）", "bug1", "configs/fidelity/bug1_carrier_bias.yaml"),

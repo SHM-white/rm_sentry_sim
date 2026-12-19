@@ -212,6 +212,11 @@ class CanImuHwBridge:
         self.big_yaw_vel_cmd_enc = 0.0
         self.big_yaw_pi_int = 0.0
         self.big_yaw_last_trq = 0.0
+        self._by_belt_active = False
+        self._by_motor_pos = 0.0
+        self._by_motor_vel = 0.0
+        self._by_belt_torque = 0.0
+        self.big_yaw_disable_count = 0
 
         # CAN1 rollers are direct drive. Indexer state is at the output shaft.
         self.fric_cmd_a = [0.0, 0.0]
@@ -253,8 +258,11 @@ class CanImuHwBridge:
         self._can_order = 0
         self._by_fb_q = deque()
         self._by_zero_error = float(self.realism_rng.normal(0, c.big_yaw.encoder_zero_err_rad * s))
-        self._by_fb = self._read_realism_big_yaw_feedback()
+        self._by_belt_active = c.big_yaw.belt_stiffness_nm_per_rad > 0.0
+        if self._by_belt_active and c.big_yaw.motor_inertia_kg_m2 <= 0.0:
+            raise ValueError("big_yaw.motor_inertia_kg_m2 must be positive with the belt model enabled")
         self._by_lag = FirstOrderLag(c.big_yaw.torque_tau_ms * s / 1000)
+        self.reset_realism_states()
         self._sy_lag = FirstOrderLag(c.small_yaw.torque_tau_ms * s / 1000)
         self._by_friction = Stiction(c.big_yaw.coulomb_nm * s, c.big_yaw.stiction_nm * s)
         self._sy_friction = Stiction(c.small_yaw.coulomb_nm * s, c.small_yaw.stiction_nm * s)
@@ -405,13 +413,40 @@ class CanImuHwBridge:
         for _, _, decoded in sorted(ready):
             self._decode_can_command(*decoded)
 
+    def reset_realism_states(self) -> None:
+        """Align the rotor with the load and discard pre-reset encoder samples."""
+        self._by_motor_pos = float(self.data.qpos[self.by_qpos])
+        self._by_motor_vel = float(self.data.qvel[self.by_qvel])
+        self._by_belt_torque = 0.0
+        self.big_yaw_pi_int = 0.0
+        if self.realism is not None:
+            self._by_lag.value = 0.0
+            self._by_fb_q.clear()
+            self._by_fb = self._read_realism_big_yaw_feedback()
+
+    @property
+    def big_yaw_motor_pos(self) -> float:
+        return self._by_motor_pos if self._by_belt_active else float(self.data.qpos[self.by_qpos])
+
+    @property
+    def big_yaw_motor_vel(self) -> float:
+        return self._by_motor_vel if self._by_belt_active else float(self.data.qvel[self.by_qvel])
+
+    @property
+    def big_yaw_belt_torque(self) -> float:
+        return self._by_belt_torque if self._by_belt_active else float(self.data.ctrl[self.act_by])
+
+    @property
+    def big_yaw_belt_slip(self) -> float:
+        return self.big_yaw_motor_pos - float(self.data.qpos[self.by_qpos])
+
     def _read_realism_big_yaw_feedback(self):
         c = self.realism
         if c is None:
             return None
         cfg, s = c.big_yaw, c.scale
-        pos = BIG_YAW_FWD_ZERO_RAD + BIG_YAW_DIR * float(self.data.qpos[self.by_qpos]) + self._by_zero_error
-        vel = BIG_YAW_DIR * float(self.data.qvel[self.by_qvel])
+        pos = BIG_YAW_FWD_ZERO_RAD + BIG_YAW_DIR * self.big_yaw_motor_pos + self._by_zero_error
+        vel = BIG_YAW_DIR * self.big_yaw_motor_vel
         pos += float(self.realism_rng.normal(0, cfg.fb_pos_noise_rad * s))
         vel += float(self.realism_rng.normal(0, cfg.fb_vel_noise_rad_s * s))
         return (float(self._realism_quantize(pos, cfg.fb_pos_lsb_rad)),
@@ -550,8 +585,45 @@ class CanImuHwBridge:
         self.big_yaw_last_trq = torque
         demand = BIG_YAW_DIR * torque
         self.data.ctrl[self.act_by] = demand
-        self._apply_realism_joint("by", demand, float(self.data.qvel[self.by_qvel]), dt_s,
-                                  self._by_friction, cfg.viscous_nm_per_rad_s * s)
+        if not self._by_belt_active:
+            self._apply_realism_joint("by", demand, float(self.data.qvel[self.by_qvel]), dt_s,
+                                      self._by_friction, cfg.viscous_nm_per_rad_s * s)
+            return
+
+        n_sub = 10
+        h = dt_s / n_sub
+        q_load = float(self.data.qpos[self.by_qpos])
+        w_load = float(self.data.qvel[self.by_qvel])
+        half_play = cfg.belt_backlash_rad * s
+        k_belt = cfg.belt_stiffness_nm_per_rad
+        c_belt = cfg.belt_damping_nm_s_per_rad
+        j_motor = max(1e-4, cfg.motor_inertia_kg_m2)
+        b_motor = cfg.motor_viscous_nm_per_rad_s
+        theta_m, omega_m = self._by_motor_pos, self._by_motor_vel
+        tau_sum = 0.0
+        for step_i in range(n_sub):
+            q_load_sub = q_load + w_load * ((step_i + 0.5) * h)
+            dtheta = theta_m - q_load_sub
+            domega = omega_m - w_load
+            # Only the taut side can carry tension, even during rapid unloading.
+            if dtheta > half_play:
+                tau_b = max(0.0, k_belt * (dtheta - half_play) + c_belt * domega)
+            elif dtheta < -half_play:
+                tau_b = min(0.0, k_belt * (dtheta + half_play) + c_belt * domega)
+            else:
+                tau_b = 0.0
+            alpha_m = (demand - tau_b - b_motor * omega_m) / j_motor
+            omega_m = _clamp(omega_m + alpha_m * h, -60.0, 60.0)
+            theta_m += omega_m * h
+            tau_sum += tau_b
+
+        avg_tau_b = tau_sum / n_sub
+        self._by_motor_pos, self._by_motor_vel, self._by_belt_torque = theta_m, omega_m, avg_tau_b
+        resistance, _ = self._by_friction.resist(avg_tau_b, w_load)
+        # Cancel the direct actuator input so the load sees only belt torque and friction.
+        self.data.qfrc_applied[self.by_qvel] = (
+            avg_tau_b - demand - resistance - cfg.viscous_nm_per_rad_s * s * w_load
+        )
 
     def _realism_imu_sample(self, name, gyro, accel):
         c = self.realism
@@ -733,6 +805,8 @@ class CanImuHwBridge:
                     if cmd == 0xFC:
                         self.big_yaw_enabled = True
                     elif cmd in (0xFD, 0xFB):
+                        if self.big_yaw_enabled:
+                            self.big_yaw_disable_count += 1
                         self.big_yaw_enabled = False
                         self.big_yaw_vel_cmd_enc = 0.0
                         self.big_yaw_pi_int = 0.0

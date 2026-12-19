@@ -214,7 +214,7 @@ def main() -> int:
     parser.add_argument("--replay-log", type=Path, help="Actual send CSV plus .clock.json telemetry clock anchor")
     parser.add_argument("--log-csv")
     scenario_options = parser.add_mutually_exclusive_group()
-    scenario_options.add_argument("--scenario", choices=("none", "manual_hold", "manual_sway", "manual_step"), default="none")
+    scenario_options.add_argument("--scenario", choices=("none", "manual_hold", "manual_sway", "manual_step", "manual_flick"), default="none")
     scenario_options.add_argument("--script", type=Path, help="JSON RC timeline in MuJoCo simulation seconds; requires manual start")
     parser.add_argument("--scenario-amp", type=float, default=0.15)
     parser.add_argument("--scenario-hz", type=float, default=0.5)
@@ -690,6 +690,7 @@ def main() -> int:
                 if ballistics is not None:
                     ballistics.clear_active(data)
                 mujoco.mj_forward(model, data)
+                hw.reset_realism_states()
                 wall_t0 = time.monotonic() - data.time
                 reset_req = False
                 print("[HIL] Physics reset.", flush=True)
@@ -817,6 +818,12 @@ def main() -> int:
                         "big_yaw_enc": hw.big_yaw_enc_rad,
                         "rc_spin": dr16.manual_spin,
                         "rc_fire": dr16.fire,
+                        "big_yaw_motor_pos": hw.big_yaw_motor_pos,
+                        "big_yaw_motor_vel": hw.big_yaw_motor_vel,
+                        "big_yaw_belt_torque": hw.big_yaw_belt_torque,
+                        "big_yaw_belt_slip": hw.big_yaw_belt_slip,
+                        "big_yaw_enabled": 1 if hw.big_yaw_enabled else 0,
+                        "big_yaw_disable_count": hw.big_yaw_disable_count,
                     }
                 )
                 wall_lag_ms = 0.0

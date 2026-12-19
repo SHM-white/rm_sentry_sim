@@ -31,6 +31,11 @@ class BigYawRealism:
     encoder_zero_drift_ramp_rad_s2: float = 0.0
     encoder_zero_drift_ramp_delay_s: float = 0.0
     drop_prob: float = 0.001             # probability per frame
+    belt_backlash_rad: float = 0.0       # half play, scaled by realism.scale
+    belt_stiffness_nm_per_rad: float = 0.0  # positive enables the two-inertia model
+    belt_damping_nm_s_per_rad: float = 0.0
+    motor_inertia_kg_m2: float = 0.008   # reflected rotor and driving pulley
+    motor_viscous_nm_per_rad_s: float = 0.02
 
 
 @dataclass
