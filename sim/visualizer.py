@@ -319,6 +319,8 @@ def _hil_viewer_main() -> None:
     sock.connect(("127.0.0.1", int(port)))
     sock.setblocking(False)
     model = mujoco.MjModel.from_xml_path(model_path)
+    model.vis.quality.shadowsize = 0
+    model.vis.quality.offsamples = 0
     data = mujoco.MjData(model)
     vis = SentryVisualizer(model, float(lo), float(hi))
     sy_qpos = int(model.jnt_qposadr[vis.small_yaw_joint_id])
@@ -337,6 +339,7 @@ def _hil_viewer_main() -> None:
             viewer.cam.elevation = -22.0
             viewer.cam.lookat[:] = [0.0, 0.0, 0.35]
         sock.send(b'{"ready":true}')
+        frame_interval = 1 / 20
         last_frame = time.monotonic()
         last_time = -1.0
         peak_delta = 0.0
@@ -380,9 +383,9 @@ def _hil_viewer_main() -> None:
                     vis.render(viewer.user_scn, data, float(data.qpos[sy_qpos]),
                                head_yaw, head_pitch, True, ballistics_state=ball_state)
             viewer.sync()
-            last_frame += 1 / 30
+            last_frame += frame_interval
             time.sleep(max(0.0, last_frame - time.monotonic()))
-            last_frame = max(last_frame, time.monotonic() - 1 / 30)
+            last_frame = max(last_frame, time.monotonic() - frame_interval)
 
 
 if __name__ == "__main__":

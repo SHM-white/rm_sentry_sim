@@ -27,6 +27,11 @@ import tty
 from pathlib import Path
 from typing import Any
 
+# Keep small vector operations single-threaded in HIL and spawned camera workers.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+
 # Spawn reimports this module before invoking the renderer worker.
 if __name__ == "__mp_main__" and "--camera-stream" in sys.argv and sys.platform == "linux":
     os.environ.setdefault("MUJOCO_GL", "egl")

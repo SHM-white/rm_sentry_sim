@@ -175,13 +175,17 @@ def main() -> int:
         hil = subprocess.Popen(_hil_command(args), cwd=ROOT, start_new_session=True)
         if not _wait_ready(hil, config, previous, stop_flag):
             return 0
+        env = os.environ.copy()
+        env.setdefault("OMP_NUM_THREADS", "2")
+        env.setdefault("OPENBLAS_NUM_THREADS", "1")
+        env.setdefault("MKL_NUM_THREADS", "1")
         client = subprocess.Popen([
             str(autoaim_bin),
             str(config),
             f"--headless={'false' if use_vision_gui else 'true'}",
             "--enable-control=true",
             f"--omniscope={'true' if args.omniscope else 'false'}",
-        ], cwd=AUTOAIM, start_new_session=True)
+        ], cwd=AUTOAIM, env=env, start_new_session=True)
         while hil.poll() is None and not stop_flag[0]:
             if client.poll() is not None:
                 if client.returncode == 0:

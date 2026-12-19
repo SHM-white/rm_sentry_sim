@@ -234,7 +234,7 @@ def write_autoaim_sim_config(calib, output_path, *, template_path=TEMPLATE, enem
                   camera_name="sim_socket",
                   sim_camera_socket=str(socket_path), com_port=str(com_port),
                   default_bullet_speed=bullet_speed, fire_thresh=0.012,
-                  max_yaw_acc=30, max_pitch_acc=30)
+                  max_yaw_acc=20, max_pitch_acc=20)
     config[f"{yolo_name}_model_path"] = str(model_path)
     if yolo_name == "yolov8":
         config["class_num"] = 2

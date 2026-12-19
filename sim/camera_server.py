@@ -76,6 +76,8 @@ def _render_loop(slot, startup, camera_name, width, height, pixel_noise_std, see
     if model_path is not None:
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         signal.signal(signal.SIGTERM, request_stop)
+        os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+        os.environ.setdefault("OMP_NUM_THREADS", "1")
         os.environ.setdefault("MUJOCO_GL", "egl")
         os.environ.setdefault("LP_NUM_THREADS", str(max(2, min(3, (os.cpu_count() or 4) // 4))))
 
