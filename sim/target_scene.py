@@ -208,12 +208,18 @@ def compute_sim_camera_calibration(model, data, camera_name="head_camera",
     cv_to_world = data.cam_xmat[cam].reshape(3, 3) @ np.diag([1., -1., -1.])
     world_to_imu = data.site_xmat[model.site("imu_site").id].reshape(3, 3).T
     pivot = data.xpos[model.body("pitch_link").id]
+    muzzle_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "muzzle_site")
+    t_muzzle2gimbal = (
+        (world_to_imu @ (data.site_xpos[muzzle_id] - pivot)).tolist()
+        if muzzle_id >= 0 else [0.0, 0.0, 0.0]
+    )
     return dict(
         width=width, height=height, fovy_deg=fovy,
         camera_matrix=[f, 0., (width - 1) / 2, 0., f, (height - 1) / 2, 0., 0., 1.],
         distort_coeffs=[0.] * 5, R_gimbal2imubody=[1, 0, 0, 0, 1, 0, 0, 0, 1],
         R_camera2gimbal=(world_to_imu @ cv_to_world).ravel().tolist(),
         t_camera2gimbal=(world_to_imu @ (data.cam_xpos[cam] - pivot)).tolist(),
+        t_muzzle2gimbal=t_muzzle2gimbal,
     )
 
 
@@ -243,8 +249,9 @@ def write_autoaim_sim_config(calib, output_path, *, template_path=TEMPLATE, enem
     if isinstance(rl, dict):
         rl["control_port"] = 15100
     for key in ("camera_matrix", "distort_coeffs", "R_gimbal2imubody",
-                "R_camera2gimbal", "t_camera2gimbal"):
-        config[key] = calib[key]
+                "R_camera2gimbal", "t_camera2gimbal", "t_muzzle2gimbal"):
+        if key in calib:
+            config[key] = calib[key]
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(yaml.safe_dump(config, sort_keys=False, default_flow_style=None,
                                      width=200, allow_unicode=True), encoding="utf-8")
