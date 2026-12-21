@@ -21,7 +21,7 @@ if [ ! -x "${PY}" ]; then
   DEFAULT_REF="$(_default_fw_ref)"
   echo "[start] 未找到 ${PY}，正在自动初始化仿真环境 (ref=${DEFAULT_REF})..."
   bash "${ROOT_DIR}/scripts/setup.sh" --ref "${DEFAULT_REF}"
-elif ! "${PY}" -c "import mujoco, numpy, yaml, PIL" >/dev/null 2>&1; then
+elif ! "${PY}" -c "import mujoco, numpy, yaml, PIL, serial, PySide6" >/dev/null 2>&1; then
   echo "[start] 检测到 Python 依赖不完整，正在自动补齐 requirements.txt..."
   "${PIP}" install -q -r "${ROOT_DIR}/requirements.txt"
 fi

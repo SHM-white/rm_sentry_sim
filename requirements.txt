@@ -3,5 +3,7 @@ pybind11>=2.12
 numpy>=1.26
 pyyaml>=6.0
 pillow>=10.0
+pyserial>=3.5
+PySide6>=6.7
 # Optional for sim/live_plot.py and tests/verify_all.py --plots:
 # matplotlib>=3.8

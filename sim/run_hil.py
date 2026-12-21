@@ -259,6 +259,13 @@ def main() -> int:
     vision.add_argument("--yolo-model", default="assets/yolov5.xml")
     vision.add_argument("--bullet-speed", type=float, default=15.0)
     vision.add_argument("--stats-json", type=Path)
+    comm = parser.add_argument_group("referee system and navigation UART windows")
+    comm.add_argument("--judge-gui", action=argparse.BooleanOptionalAction, default=False,
+                      help="Launch RM-XTYF-JudgeSystem PySide6 panel connected to /tmp/rm_sentry_ref_host")
+    comm.add_argument("--judge-auto-start", action=argparse.BooleanOptionalAction, default=True,
+                      help="Auto-start periodic RM2027 referee frames when --judge-gui connects")
+    comm.add_argument("--nav-window", action=argparse.BooleanOptionalAction, default=False,
+                      help="Launch simulated Decision/Navigation UART window connected to /tmp/rm_sentry_nav_host")
     args = parser.parse_args()
     _apply_preset(args)
     if args.camera_stream and (not math.isfinite(args.camera_fps) or args.camera_fps <= 0):
@@ -338,8 +345,22 @@ def main() -> int:
         max_queue_bytes=65536,
     )
     rc_pty = SinglePtyEndpoint("/tmp/rm_sentry_rc")
-    nav_pty = SinglePtyEndpoint("/tmp/rm_sentry_nav")
-    ref_pty = SinglePtyEndpoint("/tmp/rm_sentry_ref")
+    nav_bridge = VirtualSerialBridge(
+        "/tmp/rm_sentry_nav",
+        "/tmp/rm_sentry_nav_host",
+        rx_delay_ms=1.0,
+        tx_delay_ms=1.0,
+        clocked=False,
+        max_queue_bytes=65536,
+    )
+    ref_bridge = VirtualSerialBridge(
+        "/tmp/rm_sentry_ref",
+        "/tmp/rm_sentry_ref_host",
+        rx_delay_ms=1.0,
+        tx_delay_ms=1.0,
+        clocked=False,
+        max_queue_bytes=65536,
+    )
 
     model = mujoco.MjModel.from_xml_path(args.model)
     data = mujoco.MjData(model)
@@ -383,6 +404,35 @@ def main() -> int:
         chassis_proc = subprocess.Popen([str(chassis_exe)], stdout=fw_out, stderr=fw_out)
     print(f"[HIL] firmware_clock={args.firmware_clock}; physics=1000 Hz, CAN/BMI=500 Hz, head=250 Hz")
     print("[HIL] diagnostic PTYs: gimbal=/tmp/rm_sentry_diag_gimbal chassis=/tmp/rm_sentry_diag_chassis")
+    print("[HIL] referee PTY=/tmp/rm_sentry_ref_host  nav PTY=/tmp/rm_sentry_nav_host")
+
+    has_display = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    judge_proc = None
+    nav_proc = None
+    if not args.headless and has_display:
+        if args.judge_gui:
+            judge_proc = subprocess.Popen(
+                [
+                    sys.executable,
+                    str(PROJECT_ROOT / "sim" / "judge_bridge.py"),
+                    "--port", "/tmp/rm_sentry_ref_host",
+                    "--auto-connect",
+                    "--auto-start" if args.judge_auto_start else "--no-auto-start",
+                ],
+                cwd=str(PROJECT_ROOT),
+            )
+            print("[HIL] Launched RM-XTYF-JudgeSystem control panel -> /tmp/rm_sentry_ref_host", flush=True)
+        if args.nav_window:
+            nav_proc = subprocess.Popen(
+                [
+                    sys.executable,
+                    str(PROJECT_ROOT / "sim" / "nav_comm_window.py"),
+                    "--port", "/tmp/rm_sentry_nav_host",
+                    "--auto-connect",
+                ],
+                cwd=str(PROJECT_ROOT),
+            )
+            print("[HIL] Launched Decision/Navigation UART window -> /tmp/rm_sentry_nav_host", flush=True)
 
     mpc_proc = None
     replay_proc = None
@@ -769,8 +819,6 @@ def main() -> int:
                 if dr16.mode_label() != was_label:
                     _print_status()
                 rc_pty.write(dr16.encode_frame())
-                nav_pty.drain()
-                ref_pty.drain()
 
             if fw_clock is not None:
                 # Queue serial transmissions after both boards reach the same
@@ -877,7 +925,7 @@ def main() -> int:
         if fw_clock is not None:
             # Release native timer waits before joining the firmware processes.
             fw_clock.close()
-        for proc in (replay_proc, mpc_proc, gimbal_proc, chassis_proc):
+        for proc in (judge_proc, nav_proc, replay_proc, mpc_proc, gimbal_proc, chassis_proc):
             if proc is not None and proc.poll() is None:
                 proc.terminate()
                 try:
@@ -885,7 +933,7 @@ def main() -> int:
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait()
-        for ep in (rc_pty, nav_pty, ref_pty, vision_bridge, ib_bridge, diag_gimbal_bridge, diag_chassis_bridge):
+        for ep in (rc_pty, nav_bridge, ref_bridge, vision_bridge, ib_bridge, diag_gimbal_bridge, diag_chassis_bridge):
             ep.close()
 
         if ballistics is not None:

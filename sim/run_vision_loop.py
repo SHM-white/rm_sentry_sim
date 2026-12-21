@@ -36,6 +36,8 @@ def _arguments():
     parser.add_argument("--no-noise", action="store_true")
     parser.add_argument("--no-panel", action="store_true")
     parser.add_argument("--fw-logs", action="store_true")
+    parser.add_argument("--judge-gui", action=argparse.BooleanOptionalAction, default=False)
+    parser.add_argument("--nav-window", action=argparse.BooleanOptionalAction, default=False)
     parser.add_argument("--headless", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--vision-gui", action=argparse.BooleanOptionalAction, default=False,
                         help="Show RM2026-AutoAim OpenCV HUD window when a display is available")
@@ -80,6 +82,8 @@ def _hil_command(args):
         command.append("--no-panel")
     if args.fw_logs:
         command.append("--fw-logs")
+    command.append("--judge-gui" if args.judge_gui else "--no-judge-gui")
+    command.append("--nav-window" if args.nav_window else "--no-nav-window")
     if args.headless:
         command.append("--headless")
     return command

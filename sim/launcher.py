@@ -33,7 +33,7 @@ BUILD_FW = PROJECT_ROOT / "build_fw"
 META_FILE = BUILD_FW / "firmware_meta.json"
 PREFS_FILE = BUILD_FW / "launcher_prefs.json"
 
-PREFS_VERSION = 4
+PREFS_VERSION = 5
 
 # (key, display_label, hil_preset, realism_rel_path_for_preset_off)
 REALISM_PROFILES: list[tuple[str, str, str, str | None]] = [
@@ -132,6 +132,8 @@ def _make_default_prefs() -> dict[str, Any]:
         "show_3d_viewer": True,
         "show_vision_gui": True,
         "enable_omniscope": False,
+        "enable_judge_gui": True,
+        "enable_nav_window": True,
         "hil_mode": "nav",
         "sim_mode": "mpc",
         "with_mpc": False,
@@ -330,6 +332,8 @@ def _run_cmd(prefs: dict[str, Any], from_gui: bool, has_display: bool) -> list[s
             "--no-headless" if show_3d else "--headless",
             "--vision-gui" if show_vis_gui else "--no-vision-gui",
             "--omniscope" if prefs.get("enable_omniscope", False) else "--no-omniscope",
+            "--judge-gui" if (prefs.get("enable_judge_gui", True) and show_3d) else "--no-judge-gui",
+            "--nav-window" if (prefs.get("enable_nav_window", True) and show_3d) else "--no-nav-window",
         ]
         if not prefs.get("use_noise", True):
             cmd.append("--no-noise")
@@ -363,6 +367,8 @@ def _run_cmd(prefs: dict[str, Any], from_gui: bool, has_display: bool) -> list[s
             ])
         if not has_display:
             cmd.append("--headless")
+        cmd.append("--judge-gui" if (prefs.get("enable_judge_gui", True) and has_display) else "--no-judge-gui")
+        cmd.append("--nav-window" if (prefs.get("enable_nav_window", True) and has_display) else "--no-nav-window")
         if not prefs["use_noise"]:
             cmd.append("--no-noise")
         if not prefs["use_panel"]:
@@ -462,6 +468,8 @@ def _run_gui() -> int:
     show_3d_var = tk.BooleanVar(value=bool(prefs.get("show_3d_viewer", True)))
     show_vis_gui_var = tk.BooleanVar(value=bool(prefs.get("show_vision_gui", True)))
     omniscope_var = tk.BooleanVar(value=bool(prefs.get("enable_omniscope", False)))
+    judge_gui_var = tk.BooleanVar(value=bool(prefs.get("enable_judge_gui", True)))
+    nav_win_var = tk.BooleanVar(value=bool(prefs.get("enable_nav_window", True)))
 
     hil_mode_var = tk.StringVar(value=str(prefs["hil_mode"]))
     sim_mode_var = tk.StringVar(value=str(prefs["sim_mode"]))
@@ -685,6 +693,13 @@ def _run_gui() -> int:
     fw_logs_chk = ttk.Checkbutton(opts_row, text="输出固件日志", variable=fw_logs_var)
     fw_logs_chk.pack(side="left")
 
+    comm_row = ttk.Frame(param_card)
+    comm_row.pack(fill="x", pady=(2, 0))
+    judge_gui_chk = ttk.Checkbutton(comm_row, text="模拟裁判系统面板 (RM2027)", variable=judge_gui_var)
+    judge_gui_chk.pack(side="left", padx=(0, 12))
+    nav_win_chk = ttk.Checkbutton(comm_row, text="决策/导航串口窗口 (AA06/裁判日志)", variable=nav_win_var)
+    nav_win_chk.pack(side="left")
+
     # ---- Action Buttons ----
     btn_row = ttk.Frame(container, style="Root.TFrame")
     btn_row.pack(fill="x", pady=(2, 6))
@@ -714,6 +729,8 @@ def _run_gui() -> int:
             "show_3d_viewer": bool(show_3d_var.get()),
             "show_vision_gui": bool(show_vis_gui_var.get()),
             "enable_omniscope": bool(omniscope_var.get()),
+            "enable_judge_gui": bool(judge_gui_var.get()),
+            "enable_nav_window": bool(nav_win_var.get()),
             "hil_mode": hil_mode_var.get(),
             "sim_mode": sim_mode_var.get(),
             "with_mpc": bool(with_mpc_var.get()),
@@ -747,6 +764,8 @@ def _run_gui() -> int:
         show_3d_var.set(bool(d["show_3d_viewer"]))
         show_vis_gui_var.set(bool(d["show_vision_gui"]))
         omniscope_var.set(bool(d["enable_omniscope"]))
+        judge_gui_var.set(bool(d["enable_judge_gui"]))
+        nav_win_var.set(bool(d["enable_nav_window"]))
         hil_mode_var.set(str(d["hil_mode"]))
         sim_mode_var.set(str(d["sim_mode"]))
         with_mpc_var.set(bool(d["with_mpc"]))
@@ -797,14 +816,20 @@ def _run_gui() -> int:
         if st == "vision_hil":
             vision_sub.pack(fill="x", before=delay_row)
             fw_logs_chk.configure(state="normal")
+            judge_gui_chk.configure(state="normal")
+            nav_win_chk.configure(state="normal")
             realism_combo.configure(state="readonly")
         elif st == "hil":
             hil_sub.pack(fill="x", before=delay_row)
             fw_logs_chk.configure(state="normal")
+            judge_gui_chk.configure(state="normal")
+            nav_win_chk.configure(state="normal")
             realism_combo.configure(state="readonly")
         else:
             sim_sub.pack(fill="x", before=delay_row)
             fw_logs_chk.configure(state="disabled")
+            judge_gui_chk.configure(state="disabled")
+            nav_win_chk.configure(state="disabled")
             realism_combo.configure(state="disabled")
 
         meta = _read_built_meta()
@@ -1077,7 +1102,11 @@ def _run_tui() -> int:
         "hil": f"双板 HIL (档位={prefs['hil_mode']}, 逼真度={prefs['realism_profile']})",
         "sim": f"直连 C++ (模式={prefs['sim_mode']})",
     }.get(prefs["sim_type"], prefs["sim_type"])
-    print(f"当前已保存配置: {mode_desc} | 固件={prefs['fw_ref']} | 机器人模型={prefs['model_path']}")
+    print(
+        f"当前已保存配置: {mode_desc} | 固件={prefs['fw_ref']} | 机器人模型={prefs['model_path']} | "
+        f"裁判面板={'开' if prefs.get('enable_judge_gui', True) else '关'} | "
+        f"导航窗口={'开' if prefs.get('enable_nav_window', True) else '关'}"
+    )
 
     quick = _ask_choice(
         "启动方式:",
@@ -1124,6 +1153,8 @@ def _run_tui() -> int:
             if cur_prof not in {k for k, _ in profile_opts}:
                 cur_prof = "gimbal_real"
             prefs["realism_profile"] = _ask_choice("4) 选择物理逼真度 / 预设:", profile_opts, cur_prof)
+            prefs["enable_judge_gui"] = _ask_yes_no("是否自动启动模拟裁判系统面板 (RM2027)?", bool(prefs.get("enable_judge_gui", True)))
+            prefs["enable_nav_window"] = _ask_yes_no("是否自动启动决策/导航串口窗口 (AA06/裁判日志)?", bool(prefs.get("enable_nav_window", True)))
 
         if prefs["sim_type"] == "vision_hil":
             prefs["target_mode"] = _ask_choice("5) 选择靶车运动模式:", TARGET_MODES, str(prefs["target_mode"]))
