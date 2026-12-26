@@ -9,6 +9,9 @@ BUILD_ROOT="${ROOT_DIR}/build_fw"
 HIL_MODULE_DIR="${ROOT_DIR}/hil_module"
 SKYWALKER_REF="${SKYWALKER_REF:-main}"
 FORCE_PRISTINE=0
+PY_BIN="${ROOT_DIR}/.venv/bin/python"
+if [ ! -x "${PY_BIN}" ]; then PY_BIN="python3"; fi
+MANIFEST="${ROOT_DIR}/sim/run_manifest.py"
 
 usage() {
   cat <<EOF
@@ -58,14 +61,53 @@ fi
 mkdir -p "${BUILD_ROOT}"
 META_FILE="${BUILD_ROOT}/firmware_meta.json"
 PREV_FULL_SHA=""
+PREV_REF=""
+PREV_SOURCE_DIR=""
 if [ -f "${META_FILE}" ]; then
-  PREV_FULL_SHA="$(sed -n 's/.*"full_sha"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${META_FILE}" | head -n 1 || true)"
+  prev_meta="$("${PY_BIN}" - "${META_FILE}" <<'PYMETA'
+import json
+import sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        meta = json.load(f)
+except (ValueError, OSError):
+    meta = {}
+for field in ("full_sha", "ref", "source_dir"):
+    print(meta.get(field, "") if isinstance(meta, dict) else "")
+PYMETA
+)"
+  mapfile -t previous <<< "${prev_meta}"
+  PREV_FULL_SHA="${previous[0]:-}"
+  PREV_REF="${previous[1]:-}"
+  PREV_SOURCE_DIR="${previous[2]:-}"
 fi
 
 if [ "${SKYWALKER_REF}" = "worktree" ]; then
   SRC_DIR="${SKYWALKER_CODE}"
-  RESOLVED_FULL="$(git -C "${SKYWALKER_CODE}" rev-parse HEAD)+worktree"
-  RESOLVED_SHA="$(git -C "${SKYWALKER_CODE}" rev-parse --short HEAD)+worktree"
+  wt_info="$("${PY_BIN}" "${MANIFEST}" --worktree-info "${SKYWALKER_CODE}" --hil-module "${HIL_MODULE_DIR}" |
+    "${PY_BIN}" -c '
+import json, sys
+state = json.load(sys.stdin)
+print(state["head_sha"])
+print(state["short_sha"])
+print(int(state["dirty"]))
+print(state["fingerprint"])
+print(json.dumps(state["changed_files"]))
+print(state["hil_module_fingerprint"])
+')"
+  mapfile -t wt <<< "${wt_info}"
+  HEAD_SHA="${wt[0]}"
+  SHORT_SHA="${wt[1]}"
+  WORKTREE_DIRTY="${wt[2]}"
+  WORKTREE_FP="${wt[3]}"
+  WORKTREE_CHANGED_JSON="${wt[4]}"
+  HIL_MODULE_FP="${wt[5]}"
+  RESOLVED_FULL="${HEAD_SHA}+worktree:${WORKTREE_FP}"
+  RESOLVED_SHA="${SHORT_SHA}+wt:${WORKTREE_FP}"
+  # Ninja tracks edits within the same live source tree.
+  if [ "${PREV_REF}" != "worktree" ] || [ "${PREV_SOURCE_DIR}" != "${SRC_DIR}" ]; then
+    FORCE_PRISTINE=1
+  fi
   echo "[build_firmware] Using live working tree: ${SRC_DIR} (${RESOLVED_SHA})"
 else
   RESOLVED_FULL="$(git -C "${SKYWALKER_CODE}" rev-parse --verify "${SKYWALKER_REF}^{commit}")"
@@ -85,15 +127,24 @@ else
   else
     echo "[build_firmware] Reusing archived skywalker_code '${SKYWALKER_REF}' (${RESOLVED_SHA}) in ${SRC_DIR}"
   fi
+  if [ "${PREV_FULL_SHA}" != "${RESOLVED_FULL}" ]; then
+    FORCE_PRISTINE=1
+  fi
+  HEAD_SHA="${RESOLVED_FULL}"
+  WORKTREE_DIRTY="0"
+  WORKTREE_FP="archive"
+  WORKTREE_CHANGED_JSON="[]"
+  HIL_MODULE_FP="$("${PY_BIN}" "${MANIFEST}" --hil-module "${HIL_MODULE_DIR}")"
 fi
 
-if [ "${PREV_FULL_SHA}" != "${RESOLVED_FULL}" ]; then
+if [ ! -f "${BUILD_ROOT}/sentry_gimbal/build.ninja" ] || [ ! -f "${BUILD_ROOT}/sentry_chassis/build.ninja" ]; then
   FORCE_PRISTINE=1
 fi
-
 PRISTINE_FLAG=""
-if [ "${FORCE_PRISTINE}" = "1" ] || [ ! -f "${BUILD_ROOT}/sentry_gimbal/build.ninja" ] || [ ! -f "${BUILD_ROOT}/sentry_chassis/build.ninja" ]; then
+USED_PRISTINE=0
+if [ "${FORCE_PRISTINE}" = "1" ]; then
   PRISTINE_FLAG="-p always"
+  USED_PRISTINE=1
 fi
 
 # Explicitly enumerate Zephyr modules so west uses the archived skywalker_code
@@ -136,16 +187,13 @@ echo "[build_firmware] Building sentry_chassis (native_sim/native/64) from ${SKY
     -DDTC_OVERLAY_FILE="${HIL_MODULE_DIR}/boards/sentry_chassis_native_sim.overlay"
 )
 
-BUILT_AT="$(date -Iseconds)"
-cat > "${META_FILE}" <<EOF
-{
-  "ref": "${SKYWALKER_REF}",
-  "sha": "${RESOLVED_SHA}",
-  "full_sha": "${RESOLVED_FULL}",
-  "source_dir": "${SRC_DIR}",
-  "built_at": "${BUILT_AT}"
-}
-EOF
+"${PY_BIN}" "${MANIFEST}" --write-fw-meta "${META_FILE}" \
+  --ref "${SKYWALKER_REF}" --sha "${RESOLVED_SHA}" --full-sha "${RESOLVED_FULL}" \
+  --source-dir "${SRC_DIR}" --head-sha "${HEAD_SHA}" --dirty "${WORKTREE_DIRTY}" \
+  --fingerprint "${WORKTREE_FP}" --changed-files-json "${WORKTREE_CHANGED_JSON}" \
+  --hil-fp "${HIL_MODULE_FP}" --pristine "${USED_PRISTINE}" \
+  --gimbal-exe "${BUILD_ROOT}/sentry_gimbal/zephyr/zephyr.exe" \
+  --chassis-exe "${BUILD_ROOT}/sentry_chassis/zephyr/zephyr.exe"
 
 echo "[build_firmware] Built (${SKYWALKER_REF} @ ${RESOLVED_SHA}):"
 echo "  - ${BUILD_ROOT}/sentry_gimbal/zephyr/zephyr.exe"

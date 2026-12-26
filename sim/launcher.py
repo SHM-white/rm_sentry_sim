@@ -21,8 +21,22 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
+
+if __package__:
+    from .run_manifest import (
+        autoaim_build_status, autoaim_source_fingerprint, binary_info, compute_hil_module_fingerprint,
+        compute_repo_brief, compute_worktree_state, create_run_manifest, finalize_run_manifest,
+        read_metadata, write_json_atomic,
+    )
+else:
+    from run_manifest import (
+        autoaim_build_status, autoaim_source_fingerprint, binary_info, compute_hil_module_fingerprint,
+        compute_repo_brief, compute_worktree_state, create_run_manifest, finalize_run_manifest,
+        read_metadata, write_json_atomic,
+    )
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SKYWALKER_CODE = Path(os.environ.get("SKYWALKER_CODE", "/home/shm-white/skywalker_ws/skywalker_code"))
@@ -31,6 +45,10 @@ AUTOAIM_BIN = AUTOAIM_ROOT / "build" / "auto_aim_debug_mpc"
 AUTOAIM_CONFIG = AUTOAIM_ROOT / "configs" / "sentry_mujoco.yaml"
 BUILD_FW = PROJECT_ROOT / "build_fw"
 META_FILE = BUILD_FW / "firmware_meta.json"
+RUNS_DIR = PROJECT_ROOT / "data" / "runs"
+AUTOAIM_META_FILE = BUILD_FW / "autoaim_meta.json"
+CPP_EXT_META_FILE = BUILD_FW / "cpp_ext_meta.json"
+HIL_MODULE_DIR = PROJECT_ROOT / "hil_module"
 PREFS_FILE = BUILD_FW / "launcher_prefs.json"
 
 PREFS_VERSION = 5
@@ -93,7 +111,8 @@ def _git_info(ref: str) -> tuple[str, str]:
             text=True,
         ).strip()
         if ref == "worktree":
-            return f"{full}+worktree", f"{summary} [worktree]"
+            fp = compute_worktree_state(SKYWALKER_CODE)["fingerprint"]
+            return f"{full}+worktree:{fp}", f"{summary} [worktree:{fp}]"
         return full, summary
     except (OSError, subprocess.CalledProcessError):
         return "", "(引用不存在)"
@@ -150,14 +169,14 @@ def _make_default_prefs() -> dict[str, Any]:
 
 
 def _read_built_meta() -> dict[str, Any]:
-    if META_FILE.is_file():
-        try:
-            data = json.loads(META_FILE.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                return data
-        except (OSError, json.JSONDecodeError):
-            pass
-    return {}
+    return read_metadata(META_FILE)
+
+
+def _firmware_label(meta: dict[str, Any]) -> str:
+    label = f"{meta.get('ref', '?')} @ {meta.get('sha', '?')}"
+    if "worktree_fingerprint" in meta:
+        label += f"  (指纹={meta['worktree_fingerprint']}, dirty={meta.get('worktree_dirty', '?')})"
+    return label
 
 
 def _hil_binaries_exist() -> bool:
@@ -171,44 +190,89 @@ def _sim_extension_exists() -> bool:
     return any((PROJECT_ROOT / "sim").glob("_skywalker_ctrl*.so"))
 
 
-def _autoaim_binary_exists() -> bool:
-    return AUTOAIM_BIN.is_file()
+def _hil_mtimes_match(meta: dict[str, Any]) -> bool:
+    binaries = meta.get("binaries", {})
+    for board in ("sentry_gimbal", "sentry_chassis"):
+        recorded = binaries.get(board, {}).get("mtime")
+        path = BUILD_FW / board / "zephyr" / "zephyr.exe"
+        if not isinstance(recorded, (float, int)) or abs(recorded - path.stat().st_mtime) > 1e-3:
+            return False
+    return True
 
 
 def _needs_build(sim_type: str, fw_ref: str, force_rebuild: bool) -> tuple[bool, str]:
     if force_rebuild:
         return True, "已勾选强制重新编译"
-    target_full, _ = _git_info(fw_ref)
     if sim_type in ("vision_hil", "hil"):
         if not _hil_binaries_exist():
             return True, "未找到已编译的双板固件"
         meta = _read_built_meta()
-        built_full = str(meta.get("full_sha", ""))
-        if not target_full or built_full != target_full:
-            return True, f"已编译版本 ({meta.get('ref', '?')}@{meta.get('sha', '?')}) 与所选 {fw_ref} 不一致"
+        hil_fp = compute_hil_module_fingerprint(HIL_MODULE_DIR)
+        if fw_ref == "worktree":
+            wt = compute_worktree_state(SKYWALKER_CODE)
+            version = f"{wt['short_sha']}:{wt['fingerprint']}"
+            if (meta.get("ref") == "worktree" and meta.get("source_dir") == str(SKYWALKER_CODE)
+                    and meta.get("head_sha") == wt["head_sha"]
+                    and meta.get("worktree_fingerprint") == wt["fingerprint"]
+                    and meta.get("hil_module_fingerprint") == hil_fp and _hil_mtimes_match(meta)):
+                return False, f"worktree 固件与当前源码一致 ({version})"
+            return True, f"worktree 本地源码或 HIL 模块已变更 ({version})，将执行增量构建"
+        target_full, _ = _git_info(fw_ref)
+        if not target_full or meta.get("full_sha") != target_full or meta.get("hil_module_fingerprint") != hil_fp:
+            return True, f"已编译版本 ({meta.get('ref', '?')}@{meta.get('sha', '?')}) 与所选 {fw_ref} 或 HIL 模块不一致"
         return False, "固件已是所选版本"
+
     if not _sim_extension_exists():
         return True, "未找到 _skywalker_ctrl 扩展"
-    sha_file = BUILD_FW / "src" / ".git_archive_sha"
     if fw_ref == "worktree":
-        return True, "worktree 模式将重新编译扩展"
+        wt = compute_worktree_state(SKYWALKER_CODE)
+        meta = read_metadata(CPP_EXT_META_FILE)
+        if meta.get("head_sha") == wt["head_sha"] and meta.get("worktree_fingerprint") == wt["fingerprint"]:
+            return False, f"C++ 扩展与当前源码一致 ({wt['short_sha']}:{wt['fingerprint']})"
+        return True, "worktree 源码已变更，将增量重新编译 C++ 扩展"
+    target_full, _ = _git_info(fw_ref)
+    sha_file = BUILD_FW / "src" / ".git_archive_sha"
     cur_sha = sha_file.read_text(encoding="utf-8").strip() if sha_file.is_file() else ""
-    if not target_full or cur_sha != target_full:
+    ext_meta = read_metadata(CPP_EXT_META_FILE)
+    if not target_full or cur_sha != target_full or (ext_meta and (
+        ext_meta.get("head_sha") != target_full or ext_meta.get("ref") == "worktree"
+    )):
         return True, f"当前 C++ 扩展源码与所选 {fw_ref} 不一致"
     return False, "C++ 扩展已是所选版本"
 
 
-def _needs_autoaim_build(sim_type: str) -> tuple[bool, str]:
+def _autoaim_build_info(sim_type: str) -> tuple[bool, str, bool]:
     if sim_type != "vision_hil":
-        return False, ""
-    if _autoaim_binary_exists():
-        cache = AUTOAIM_ROOT / "build" / "CMakeCache.txt"
-        if cache.is_file() and "CMAKE_BUILD_TYPE:STRING=Release" in cache.read_text().splitlines():
-            return False, "自瞄程序已就绪 (Release)"
-        return True, "将重新配置并编译 RM2026-AutoAim (Release)"
-    if AUTOAIM_ROOT.is_dir():
-        return True, "未找到 auto_aim_debug_mpc，将自动编译 RM2026-AutoAim"
-    return True, f"未找到 RM2026-AutoAim 仓库 ({AUTOAIM_ROOT})"
+        return False, "", False
+    return autoaim_build_status(AUTOAIM_ROOT, AUTOAIM_BIN, AUTOAIM_META_FILE)
+
+
+def _needs_autoaim_build(sim_type: str) -> tuple[bool, str]:
+    needs_build, reason, _ = _autoaim_build_info(sim_type)
+    return needs_build, reason
+
+
+def _record_autoaim_meta() -> None:
+    write_json_atomic(AUTOAIM_META_FILE, {
+        "head_sha": compute_repo_brief(AUTOAIM_ROOT)["head_sha"],
+        "fingerprint": autoaim_source_fingerprint(AUTOAIM_ROOT),
+        "binary_mtime": AUTOAIM_BIN.stat().st_mtime,
+        "built_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+    })
+
+
+def _record_cpp_ext_meta(fw_ref: str) -> None:
+    if fw_ref == "worktree":
+        wt = compute_worktree_state(SKYWALKER_CODE)
+        meta = {"head_sha": wt["head_sha"], "worktree_fingerprint": wt["fingerprint"],
+                "worktree_dirty": wt["dirty"], "worktree_changed_files": wt["changed_files"]}
+    else:
+        sha_file = BUILD_FW / "src" / ".git_archive_sha"
+        meta = {"head_sha": sha_file.read_text(encoding="utf-8").strip(),
+                "worktree_fingerprint": "archive", "worktree_dirty": False, "worktree_changed_files": []}
+    meta.update(ref=fw_ref, built_at=time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                binaries={p.name: binary_info(p) for p in (PROJECT_ROOT / "sim").glob("_skywalker_ctrl*.so")})
+    write_json_atomic(CPP_EXT_META_FILE, meta)
 
 
 def _load_prefs() -> dict[str, Any]:
@@ -260,13 +324,15 @@ def _build_cmd(sim_type: str, fw_ref: str, force_rebuild: bool) -> list[str]:
     return ["bash", str(PROJECT_ROOT / "scripts" / "setup.sh"), "--ref", fw_ref, "--skip-pip"]
 
 
-def _autoaim_build_cmds() -> list[list[str]]:
+def _autoaim_build_cmds(needs_configure: bool = True) -> list[list[str]]:
     build_dir = AUTOAIM_ROOT / "build"
     jobs = str(max(1, os.cpu_count() or 4))
-    return [
-        ["cmake", "-S", str(AUTOAIM_ROOT), "-B", str(build_dir), "-DCMAKE_BUILD_TYPE=Release"],
-        ["cmake", "--build", str(build_dir), "--config", "Release", "--target", "auto_aim_debug_mpc", f"-j{jobs}"],
-    ]
+    commands = []
+    if needs_configure:
+        commands.append(["cmake", "-S", str(AUTOAIM_ROOT), "-B", str(build_dir), "-DCMAKE_BUILD_TYPE=Release"])
+    commands.append(["cmake", "--build", str(build_dir), "--config", "Release",
+                     "--target", "auto_aim_debug_mpc", f"-j{jobs}"])
+    return commands
 
 
 def _available_models() -> list[tuple[str, str]]:
@@ -404,6 +470,42 @@ def _run_cmd(prefs: dict[str, Any], from_gui: bool, has_display: bool) -> list[s
     if from_gui:
         cmd.append("--no-tty-keys")
     return cmd
+
+
+def _run_with_manifest(
+    prefs: dict[str, Any], cmd: list[str], launch: Callable[[], int], log: Callable[[str], None],
+) -> int:
+    sim_type = prefs["sim_type"]
+    realism_file = None
+    if "--realism" in cmd:
+        arg = cmd[cmd.index("--realism") + 1]
+        if arg != "none":
+            realism_file = Path(arg)
+    elif sim_type == "hil":
+        rel = REALISM_BY_KEY[prefs["realism_profile"]][2]
+        if rel:
+            realism_file = PROJECT_ROOT / rel
+
+    firmware = read_metadata(CPP_EXT_META_FILE) if sim_type == "sim" else _read_built_meta()
+    manifest = create_run_manifest(
+        RUNS_DIR, sim_type=sim_type, fw_ref=prefs["fw_ref"], command=cmd, prefs=prefs,
+        project_root=PROJECT_ROOT, firmware_meta=firmware, realism_file=realism_file,
+        autoaim_root=AUTOAIM_ROOT, autoaim_bin=AUTOAIM_BIN,
+    )
+    log(f"[LAUNCHER] 运行清单：{manifest}\n")
+    stats = PROJECT_ROOT / "data" / "vision_hil_stats.json" if sim_type == "vision_hil" else None
+    started_wall = time.time()
+    t0 = time.monotonic()
+    rc = 1
+    try:
+        rc = launch()
+        return rc
+    except KeyboardInterrupt:
+        rc = -signal.SIGINT
+        raise
+    finally:
+        finalize_run_manifest(manifest, exit_code=rc, duration_s=time.monotonic() - t0,
+                              stats_path=stats, started_wall=started_wall)
 
 
 def _run_gui() -> int:
@@ -834,7 +936,7 @@ def _run_gui() -> int:
 
         meta = _read_built_meta()
         if _hil_binaries_exist() and meta:
-            built_info_var.set(f"已编译 HIL 固件：{meta.get('ref', '?')} @ {meta.get('sha', '?')}  (时间: {meta.get('built_at', '-')})")
+            built_info_var.set(f"已编译 HIL 固件：{_firmware_label(meta)}  (时间: {meta.get('built_at', '-')})")
         elif _hil_binaries_exist():
             built_info_var.set("已编译 HIL 固件：存在（无版本元数据）")
         else:
@@ -858,6 +960,8 @@ def _run_gui() -> int:
         btn_reset.configure(state="disabled" if busy else "normal")
         btn_stop.configure(state="normal" if busy else "disabled")
 
+    shutting_down = threading.Event()
+
     def _terminate_active() -> None:
         with state_lock:
             p = active_proc[0]
@@ -872,6 +976,8 @@ def _run_gui() -> int:
                     pass
 
     def _run_subprocess_streaming(cmd: list[str], stage_name: str, cwd: Path = PROJECT_ROOT) -> int:
+        if shutting_down.is_set():
+            return -signal.SIGTERM
         _enqueue_log(f"\n[LAUNCHER] >>> {stage_name}: {' '.join(cmd)}\n")
         try:
             proc = subprocess.Popen(
@@ -912,22 +1018,25 @@ def _run_gui() -> int:
                     _enqueue_log(f"[LAUNCHER] 固件编译失败 (exit={rc})\n")
                     root.after(0, lambda: status_var.set(f"固件编译失败 (exit={rc})"))
                     return
+                if p["sim_type"] == "sim":
+                    _record_cpp_ext_meta(p["fw_ref"])
                 _enqueue_log("[LAUNCHER] 固件编译完成！\n")
                 root.after(0, _refresh_status_labels)
 
-            need_aa, aa_reason = _needs_autoaim_build(p["sim_type"])
+            need_aa, aa_reason, needs_configure = _autoaim_build_info(p["sim_type"])
             if need_aa:
                 if not AUTOAIM_ROOT.is_dir():
                     _enqueue_log(f"[LAUNCHER] 错误：{aa_reason}\n")
                     root.after(0, lambda: status_var.set("缺少 RM2026-AutoAim 仓库"))
                     return
                 root.after(0, lambda: status_var.set("正在自动编译 RM2026-AutoAim (auto_aim_debug_mpc)..."))
-                for acmd in _autoaim_build_cmds():
+                for acmd in _autoaim_build_cmds(needs_configure=needs_configure):
                     rc = _run_subprocess_streaming(acmd, "编译 RM2026-AutoAim", cwd=AUTOAIM_ROOT)
                     if rc != 0:
                         _enqueue_log(f"[LAUNCHER] RM2026-AutoAim 编译失败 (exit={rc})\n")
                         root.after(0, lambda: status_var.set(f"自瞄编译失败 (exit={rc})"))
                         return
+                _record_autoaim_meta()
                 _enqueue_log("[LAUNCHER] RM2026-AutoAim 编译完成！\n")
                 root.after(0, _refresh_status_labels)
 
@@ -938,13 +1047,18 @@ def _run_gui() -> int:
             mode_tag = {"vision_hil": "全套视觉闭环", "hil": "双板 HIL", "sim": "直连 C++"}.get(p["sim_type"], p["sim_type"])
             root.after(0, lambda: status_var.set(f"仿真运行中 ({mode_tag} | {p['fw_ref']})..."))
             rcmd = _run_cmd(p, from_gui=True, has_display=True)
-            rc = _run_subprocess_streaming(rcmd, f"启动仿真 ({mode_tag})")
+            rc = _run_with_manifest(
+                p, rcmd, lambda: _run_subprocess_streaming(rcmd, f"启动仿真 ({mode_tag})"), _enqueue_log,
+            )
             _enqueue_log(f"[LAUNCHER] 仿真已退出 (exit={rc})\n")
             root.after(0, lambda: status_var.set(f"已停止 (exit={rc})，可直接再次启动或调整参数"))
+        except (OSError, subprocess.CalledProcessError) as exc:
+            _enqueue_log(f"[LAUNCHER] {exc}\n")
+            root.after(0, lambda: status_var.set("运行失败，请查看日志"))
         finally:
-            worker_busy[0] = False
             root.after(0, lambda: _set_buttons(False))
             root.after(0, _refresh_status_labels)
+            worker_busy[0] = False
 
     def _on_start(build_only: bool = False) -> None:
         if worker_busy[0]:
@@ -1049,13 +1163,32 @@ def _run_gui() -> int:
 
     def _on_close() -> None:
         _save_prefs(_collect_prefs())
-        _terminate_active()
-        root.destroy()
+        shutting_down.set()
+
+    stopped_proc = None
+    def _finish_close() -> None:
+        nonlocal stopped_proc
+        if shutting_down.is_set():
+            if not worker_busy[0]:
+                root.destroy()
+                return
+            # Keep Tk alive until the worker has finalized the manifest.
+            if active_proc[0] is not None and active_proc[0] is not stopped_proc:
+                stopped_proc = active_proc[0]
+                _terminate_active()
+        root.after(250, _finish_close)
 
     root.protocol("WM_DELETE_WINDOW", _on_close)
+    root.after(250, _finish_close)
     _refresh_status_labels()
     root.after(80, _drain_logs)
-    root.mainloop()
+    previous = {sig: signal.signal(sig, lambda *_: shutting_down.set())
+                for sig in (signal.SIGTERM, signal.SIGINT)}
+    try:
+        root.mainloop()
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
     return 0
 
 
@@ -1094,7 +1227,7 @@ def _run_tui() -> int:
     print("=" * 72)
     meta = _read_built_meta()
     if _hil_binaries_exist() and meta:
-        print(f"当前已编译 HIL 固件: {meta.get('ref', '?')} @ {meta.get('sha', '?')}")
+        print(f"当前已编译 HIL 固件: {_firmware_label(meta)}")
     mode_desc = {
         "vision_hil": (f"全套视觉闭环 (靶车={prefs['target_mode']}/{prefs['target_color']}, "
                        f"相机={prefs['camera_fps']} Hz, 模型={prefs['yolo_profile']}, "
@@ -1213,21 +1346,36 @@ def _run_tui() -> int:
         rc = subprocess.call(_build_cmd(prefs["sim_type"], prefs["fw_ref"], force), cwd=str(PROJECT_ROOT))
         if rc != 0:
             return rc
+        if prefs["sim_type"] == "sim":
+            _record_cpp_ext_meta(prefs["fw_ref"])
 
-    need_aa, aa_reason = _needs_autoaim_build(prefs["sim_type"])
+    need_aa, aa_reason, needs_configure = _autoaim_build_info(prefs["sim_type"])
     if need_aa:
         if not AUTOAIM_ROOT.is_dir():
             print(f"[错误] {aa_reason}", file=sys.stderr)
             return 1
         print(f"\n[编译] {aa_reason}")
-        for acmd in _autoaim_build_cmds():
+        for acmd in _autoaim_build_cmds(needs_configure=needs_configure):
             rc = subprocess.call(acmd, cwd=str(AUTOAIM_ROOT))
             if rc != 0:
                 return rc
+        _record_autoaim_meta()
 
     cmd = _run_cmd(prefs, from_gui=False, has_display=has_display)
     print(f"\n[启动] {' '.join(cmd)}\n")
-    return subprocess.call(cmd, cwd=str(PROJECT_ROOT))
+
+    def launch() -> int:
+        # Forward launcher signals and wait for the child to finish writing its stats.
+        proc = subprocess.Popen(cmd, cwd=str(PROJECT_ROOT))
+        previous = {sig: signal.signal(sig, lambda signum, _: proc.send_signal(signum))
+                    for sig in (signal.SIGTERM, signal.SIGINT)}
+        try:
+            return proc.wait()
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
+
+    return _run_with_manifest(prefs, cmd, launch, lambda msg: print(msg, end="", flush=True))
 
 
 def main() -> int:

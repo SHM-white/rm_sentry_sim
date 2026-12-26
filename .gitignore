@@ -10,3 +10,5 @@ tests/output/*.png
 !data/real_runs/*.csv
 # 靶车装甲板纹理（运行时由 target_scene.py 自动生成）
 assets/panel_*.png
+# 仿真实验运行清单与索引
+data/runs/
