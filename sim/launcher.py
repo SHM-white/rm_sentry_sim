@@ -57,6 +57,7 @@ PREFS_VERSION = 5
 REALISM_PROFILES: list[tuple[str, str, str, str | None]] = [
     ("gimbal_real", "实车云台逼真度（推荐，含云台噪声/摩擦/振动）", "off", "configs/realism_gimbal_real.yaml"),
     ("big_yaw_belt_play", "大Yaw同步带虚位（未张紧皮带间隙+弹性冲击）", "off", "configs/realism_big_yaw_belt_play.yaml"),
+    ("sim2real_gap", "仿真与实车差异（Sim2Real 对比基准）", "off", "configs/realism_sim2real_gap.yaml"),
     ("big_yaw_tensioner_drag", "大Yaw张紧块高阻力（1Hz正速抖动复现与调参基准）", "off", "configs/realism_big_yaw_tensioner_drag.yaml"),
     ("standard", "标准物理仿真（基础噪声，无额外复现项）", "off", None),
     ("repro_all", "故障复现全集（现象1零漂 + 现象2大Yaw滞后）", "all", "configs/fidelity/repro_all.yaml"),

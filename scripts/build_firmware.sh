@@ -6,6 +6,7 @@ SKYWALKER_WS="${SKYWALKER_WS:-/home/shm-white/skywalker_ws}"
 SKYWALKER_CODE="${SKYWALKER_CODE:-${SKYWALKER_WS}/skywalker_code}"
 WEST="${SKYWALKER_WS}/.venv/bin/west"
 BUILD_ROOT="${ROOT_DIR}/build_fw"
+BIG_YAW_BACKEND="native"
 HIL_MODULE_DIR="${ROOT_DIR}/hil_module"
 SKYWALKER_REF="${SKYWALKER_REF:-main}"
 FORCE_PRISTINE=0
@@ -16,9 +17,12 @@ MANIFEST="${ROOT_DIR}/sim/run_manifest.py"
 usage() {
   cat <<EOF
 Usage: $(basename "$0") [--ref <git-ref|worktree>] [-p|--pristine]
+       [--big-yaw-backend <native|mit>] [--build-root <dir>]
   --ref <ref>    Build skywalker_code from a git ref via read-only git archive (default: main).
                  Pass '--ref worktree' to compile the live working tree in ${SKYWALKER_CODE}.
   -p, --pristine Force pristine Zephyr rebuild.
+  --big-yaw-backend <native|mit>  Big yaw backend for both boards (default: native).
+  --build-root <dir>              Firmware output directory (default: ${ROOT_DIR}/build_fw).
 EOF
 }
 
@@ -36,6 +40,14 @@ while [ $# -gt 0 ]; do
       SKYWALKER_REF="${1#*=}"
       shift
       ;;
+    --big-yaw-backend)
+      BIG_YAW_BACKEND="${2:?--big-yaw-backend requires an argument}"
+      shift 2
+      ;;
+    --build-root)
+      BUILD_ROOT="${2:?--build-root requires an argument}"
+      shift 2
+      ;;
     -h|--help)
       usage
       exit 0
@@ -48,6 +60,16 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+BACKEND_FLAGS=()
+case "${BIG_YAW_BACKEND}" in
+  native) ;;
+  mit) BACKEND_FLAGS=(-DEXTRA_CXXFLAGS=-DSKYWALKER_BIG_YAW_BACKEND_MODE=1) ;;
+  *)
+    echo "ERROR: --big-yaw-backend must be native or mit" >&2
+    exit 1
+    ;;
+esac
+
 if [ ! -x "${WEST}" ]; then
   echo "ERROR: west not found at ${WEST}" >&2
   exit 1
@@ -58,11 +80,13 @@ if [ ! -d "${SKYWALKER_CODE}" ]; then
   exit 1
 fi
 
-mkdir -p "${BUILD_ROOT}"
+mkdir -p -- "${BUILD_ROOT}"
+BUILD_ROOT="$(CDPATH= cd -P -- "${BUILD_ROOT}" && pwd)"
 META_FILE="${BUILD_ROOT}/firmware_meta.json"
 PREV_FULL_SHA=""
 PREV_REF=""
 PREV_SOURCE_DIR=""
+PREV_BACKEND=""
 if [ -f "${META_FILE}" ]; then
   prev_meta="$("${PY_BIN}" - "${META_FILE}" <<'PYMETA'
 import json
@@ -72,7 +96,7 @@ try:
         meta = json.load(f)
 except (ValueError, OSError):
     meta = {}
-for field in ("full_sha", "ref", "source_dir"):
+for field in ("full_sha", "ref", "source_dir", "big_yaw_backend"):
     print(meta.get(field, "") if isinstance(meta, dict) else "")
 PYMETA
 )"
@@ -80,6 +104,10 @@ PYMETA
   PREV_FULL_SHA="${previous[0]:-}"
   PREV_REF="${previous[1]:-}"
   PREV_SOURCE_DIR="${previous[2]:-}"
+  PREV_BACKEND="${previous[3]:-}"
+fi
+if [ "${PREV_BACKEND}" != "${BIG_YAW_BACKEND}" ]; then
+  FORCE_PRISTINE=1
 fi
 
 if [ "${SKYWALKER_REF}" = "worktree" ]; then
@@ -116,6 +144,9 @@ else
   CURRENT_ARCHIVE_SHA=""
   if [ -f "${SRC_DIR}/.git_archive_sha" ]; then
     CURRENT_ARCHIVE_SHA="$(cat "${SRC_DIR}/.git_archive_sha")"
+  elif [ -e "${SRC_DIR}" ] && ! rmdir -- "${SRC_DIR}" 2>/dev/null; then
+    echo "ERROR: Refusing to replace unmarked source directory: ${SRC_DIR}" >&2
+    exit 1
   fi
   if [ "${FORCE_PRISTINE}" = "1" ] || [ "${CURRENT_ARCHIVE_SHA}" != "${RESOLVED_FULL}" ] || [ ! -d "${SRC_DIR}/applications/sentry_gimbal" ]; then
     echo "[build_firmware] Exporting read-only archive of skywalker_code '${SKYWALKER_REF}' (${RESOLVED_SHA}) -> ${SRC_DIR}"
@@ -169,6 +200,7 @@ echo "[build_firmware] Building sentry_gimbal (native_sim/native/64) from ${SKYW
   "${WEST}" build ${PRISTINE_FLAG} -b native_sim/native/64 \
     -d "${BUILD_ROOT}/sentry_gimbal" \
     "${SRC_DIR}/applications/sentry_gimbal" -- \
+    "${BACKEND_FLAGS[@]}" \
     -DZEPHYR_MODULES="${ZEPHYR_MODULES_LIST}" \
     -DSKYWALKER_CODE_SRC="${SRC_DIR}" \
     -DEXTRA_CONF_FILE="${HIL_MODULE_DIR}/boards/sentry_gimbal_native_sim.conf" \
@@ -181,6 +213,7 @@ echo "[build_firmware] Building sentry_chassis (native_sim/native/64) from ${SKY
   "${WEST}" build ${PRISTINE_FLAG} -b native_sim/native/64 \
     -d "${BUILD_ROOT}/sentry_chassis" \
     "${SRC_DIR}/applications/sentry_chassis" -- \
+    "${BACKEND_FLAGS[@]}" \
     -DZEPHYR_MODULES="${ZEPHYR_MODULES_LIST}" \
     -DSKYWALKER_CODE_SRC="${SRC_DIR}" \
     -DEXTRA_CONF_FILE="${HIL_MODULE_DIR}/boards/sentry_chassis_native_sim.conf" \
@@ -194,6 +227,17 @@ echo "[build_firmware] Building sentry_chassis (native_sim/native/64) from ${SKY
   --hil-fp "${HIL_MODULE_FP}" --pristine "${USED_PRISTINE}" \
   --gimbal-exe "${BUILD_ROOT}/sentry_gimbal/zephyr/zephyr.exe" \
   --chassis-exe "${BUILD_ROOT}/sentry_chassis/zephyr/zephyr.exe"
+
+"${PY_BIN}" - "${META_FILE}" "${BIG_YAW_BACKEND}" <<'PYMETA'
+import json
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+meta = json.loads(path.read_text(encoding="utf-8"))
+meta["big_yaw_backend"] = sys.argv[2]
+path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+PYMETA
 
 echo "[build_firmware] Built (${SKYWALKER_REF} @ ${RESOLVED_SHA}):"
 echo "  - ${BUILD_ROOT}/sentry_gimbal/zephyr/zephyr.exe"

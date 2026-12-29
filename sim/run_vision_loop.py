@@ -34,6 +34,8 @@ def _arguments():
     parser.add_argument("--realism", default=str(ROOT / "configs/realism_gimbal_real.yaml"),
                         help="Realism YAML path, or 'none' to disable")
     parser.add_argument("--delay-ms", type=float, default=10.0)
+    parser.add_argument("--gimbal-exe", type=Path)
+    parser.add_argument("--chassis-exe", type=Path)
     parser.add_argument("--no-noise", action="store_true")
     parser.add_argument("--no-panel", action="store_true")
     parser.add_argument("--fw-logs", action="store_true")
@@ -74,6 +76,10 @@ def _hil_command(args):
         "--yolo-model", args.yolo_model,
         "--stats-json", str(args.stats_json.resolve()),
     ]
+    if args.gimbal_exe is not None:
+        command.extend(["--gimbal-exe", str(args.gimbal_exe.resolve())])
+    if args.chassis_exe is not None:
+        command.extend(["--chassis-exe", str(args.chassis_exe.resolve())])
     realism_raw = (args.realism or "").strip()
     if realism_raw and realism_raw.lower() != "none":
         command.extend(["--realism", str(Path(realism_raw).resolve())])

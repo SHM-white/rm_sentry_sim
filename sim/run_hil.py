@@ -713,6 +713,9 @@ def main() -> int:
     feedback_gap_ms = 0.0
     feedback_skipped = 0
     wall_lag_ms = 0.0
+    trq_sq_sum = 0.0
+    trq_peak = 0.0
+    trq_samples = 0
     run_start = wall_t0
 
     try:
@@ -776,6 +779,11 @@ def main() -> int:
                 target.step(data, data.time + model.opt.timestep)
             mujoco.mj_step(model, data)
             step_idx += 1
+            if hw.big_yaw_enabled:
+                trq = float(hw.big_yaw_last_trq)
+                trq_sq_sum += trq * trq
+                trq_peak = max(trq_peak, abs(trq))
+                trq_samples += 1
 
             camera_due = camera is not None and step_idx >= next_camera_step
             if target is not None:
@@ -947,9 +955,18 @@ def main() -> int:
         if ballistics is not None:
             print("[HIL] Ballistics", json.dumps(ballistics.summary()), flush=True)
         if args.stats_json:
+            from math import sqrt
+
             stats = dict(
                 runtime=dict(steps=step_idx, sim_time_s=float(data.time), wall_time_s=elapsed_s,
                              firmware_clock=args.firmware_clock, feedback_skipped=feedback_skipped),
+                big_yaw=dict(
+                    mode=hw.big_yaw_mode,
+                    disable_count=int(hw.big_yaw_disable_count),
+                    trq_rms_nm=sqrt(trq_sq_sum / trq_samples) if trq_samples else 0.0,
+                    trq_peak_nm=trq_peak,
+                    enabled_samples=trq_samples,
+                ),
                 camera=camera.summary() if camera else {},
                 tracking=tracking.summary() if tracking else {},
                 ballistics=ballistics.summary() if ballistics else {},

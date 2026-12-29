@@ -1,0 +1,43 @@
+enabled: true
+seed: 123
+scale: 1.0
+
+small_yaw:
+  viscous_nm_per_rad_s: 0.32
+  coulomb_nm: 0.06
+
+big_yaw:
+  torque_tau_ms: 8.0
+  cmd_jitter_ms: 0.8
+  drop_prob: 0.005
+  belt_backlash_rad: 0.025
+  belt_stiffness_nm_per_rad: 100.0
+  belt_damping_nm_s_per_rad: 1.0
+  motor_inertia_kg_m2: 0.008
+  motor_viscous_nm_per_rad_s: 0.02
+  coulomb_nm: 0.85
+  stiction_nm: 1.35
+  stribeck_vel_rad_s: 1.2
+  friction_ripple_nm: 0.25
+  friction_ripple_cycles_per_rev: 3
+  vel_kp: 1.55
+  vel_ki: 46.0
+  vel_int_limit_nm: 1.65
+  torque_limit_nm: 7.0
+
+pitch:
+  fb_vel_noise_rad_s: 0.04
+  torque_tau_ms: 2.0
+  torque_ripple_frac: 0.04
+  cogging_nm: 0.04
+  cogging_cycles_per_rev: 12
+  coulomb_nm: 0.09
+  stiction_nm: 0.14
+  viscous_nm_per_rad_s: 0.04
+  backlash_rad: 0.002
+
+head_imu:
+  gyro_hf_noise_rad_s: 0.045
+  gyro_vib_torque_gain: 0.015
+  quat_noise_rad: 0.0035
+  gyro_turn_on_bias_scale: 0.2

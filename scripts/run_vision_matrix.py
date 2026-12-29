@@ -13,7 +13,24 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MODES = ("static", "spin", "strafe", "complex", "strafe_spin", "complex_spin")
-METRICS = ("shots", "hits", "hit_rate", "in_frame_rate", "mean_center_error_px", "elapsed_s")
+# Report column -> HIL section, field, and legacy flat key.
+METRIC_SOURCES = {
+    "shots": ("ballistics", "shots_fired", "shots"),
+    "hits_plate": ("ballistics", "hits_plate", "hits"),
+    "plate_rate": ("ballistics", "hit_rate_plate", "hit_rate"),
+    "hits_lightbar": ("ballistics", "hits_lightbar", "hits_lightbar"),
+    "lightbar_rate": ("ballistics", "hit_rate_lightbar", "lightbar_rate"),
+    "hits_chassis": ("ballistics", "hits_chassis", "hits_chassis"),
+    "mean_miss_cm": ("ballistics", "mean_miss_cm", "mean_miss_cm"),
+    "in_frame_rate": ("tracking", "in_frame_rate", "in_frame_rate"),
+    "center_err_px": ("tracking", "mean_center_error_px", "mean_center_error_px"),
+    "by_trq_rms": ("big_yaw", "trq_rms_nm", "by_trq_rms"),
+    "by_trq_peak": ("big_yaw", "trq_peak_nm", "by_trq_peak"),
+    "by_disables": ("big_yaw", "disable_count", "by_disables"),
+    "elapsed_s": ("runtime", "sim_time_s", "elapsed_s"),
+}
+METRICS = tuple(METRIC_SOURCES)
+REQUIRED_METRICS = {"shots", "hits_plate", "plate_rate", "in_frame_rate", "elapsed_s"}
 
 
 def _arguments():
@@ -24,11 +41,19 @@ def _arguments():
     parser.add_argument("--realism-configs", nargs="+", default=["configs/realism_gimbal_real.yaml"],
                         help="Realism YAML paths relative to the repository root, or 'none'")
     parser.add_argument("--duration", type=float, default=12.0, help="Seconds per run (default: 12)")
+    parser.add_argument("--gimbal-exe", type=Path)
+    parser.add_argument("--chassis-exe", type=Path)
+    parser.add_argument("--delay-ms", type=float)
+    parser.add_argument("--label", help="Tag each result row")
     parser.add_argument("--out-md", type=Path)
     parser.add_argument("--out-json", type=Path)
+    parser.add_argument("--compare", type=Path, default=None,
+                        help="Compare against a baseline matrix saved by --out-json")
     args = parser.parse_args()
     if not math.isfinite(args.duration) or args.duration <= 0:
         parser.error("--duration must be finite and positive")
+    if args.delay_ms is not None and (not math.isfinite(args.delay_ms) or args.delay_ms < 0):
+        parser.error("--delay-ms must be finite and non-negative")
     if not all(math.isfinite(speed) for speed in args.omegas):
         parser.error("--omegas must be finite")
     return args
@@ -38,38 +63,80 @@ def _read_metrics(path):
     stats = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(stats, dict):
         raise ValueError("expected a JSON object")
-    # Accept both top-level metrics and grouped scoring/tracking results.
-    groups = [stats] + [value for value in stats.values() if isinstance(value, dict)]
     metrics = {}
-    for key in METRICS:
-        for group in groups:
-            if key in group:
-                value = group[key]
-                if value is not None and (type(value) not in (int, float) or not math.isfinite(value)):
-                    raise ValueError(f"invalid {key}")
-                metrics[key] = value
-                break
+    for key, (section, field, legacy) in METRIC_SOURCES.items():
+        group = stats.get(section)
+        if isinstance(group, dict) and field in group:
+            value = group[field]
+        elif legacy in stats:
+            value = stats[legacy]
+        elif key in stats:
+            value = stats[key]
+        else:
+            continue
+        if value is not None and (type(value) not in (int, float) or not math.isfinite(value)):
+            raise ValueError(f"invalid {key}")
+        metrics[key] = value
     return metrics
 
 
 def _markdown(rows):
-    columns = ("mode", "omega", "realism", *METRICS, "status")
+    label = ("label",) if rows and "label" in rows[0] else ()
+    metrics = [key for key in METRICS
+               if not key.startswith("by_") or any(row.get(key) is not None for row in rows)]
+    columns = ("mode", "omega", "realism", *label, *metrics, "status")
+    return _markdown_table(columns, rows)
 
-    def cell(value):
+
+def _markdown_table(columns, rows):
+    def cell(key, value):
         if value is None:
             return "—"
+        if key == "delta_plate":
+            return f"{value:+.3f}"
+        if key.endswith("_rate") or key in ("before_plate", "after_plate"):
+            return f"{value:.3f}"
         if isinstance(value, float):
             return f"{value:.5g}"
         return str(value).replace("|", "\\|").replace("\n", " ")
 
     lines = ["| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]
     for row in rows:
-        lines.append("| " + " | ".join(cell(row[key]) for key in columns) + " |")
+        lines.append("| " + " | ".join(cell(key, row.get(key)) for key in columns) + " |")
     return "\n".join(lines) + "\n"
+
+
+def _comparison_markdown(baseline_rows, rows):
+    def key(row):
+        return row["mode"], float(row["omega"]), row["realism"]
+
+    baseline = {key(row): row for row in baseline_rows}
+    columns = ("mode", "omega", "realism", "before_plate", "after_plate", "delta_plate",
+               "before_miss_cm", "after_miss_cm", "status")
+    comparisons = []
+    for row in rows:
+        mode, omega, realism = key(row)
+        previous = baseline.get((mode, omega, realism), {})
+        before, after = previous.get("plate_rate"), row.get("plate_rate")
+        status = row.get("status", "ok")
+        if not previous:
+            status = f"no baseline → {status}"
+        elif previous.get("status", "ok") != "ok":
+            status = f"{previous['status']} → {status}"
+        comparisons.append(dict(
+            mode=mode, omega=omega, realism=realism, before_plate=before, after_plate=after,
+            delta_plate=after - before if before is not None and after is not None else None,
+            before_miss_cm=previous.get("mean_miss_cm"), after_miss_cm=row.get("mean_miss_cm"),
+            status=status,
+        ))
+    return _markdown_table(columns, comparisons)
 
 
 def main():
     args = _arguments()
+    baseline_rows = None
+    if args.compare is not None:
+        baseline_rows = json.loads(args.compare.read_text(encoding="utf-8"))
     base = ROOT / "build_fw/matrix_runs"
     base.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix="matrix-", dir=base))
@@ -86,6 +153,13 @@ def main():
 
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
+    options = []
+    if args.gimbal_exe is not None:
+        options.extend(["--gimbal-exe", str(args.gimbal_exe.resolve())])
+    if args.chassis_exe is not None:
+        options.extend(["--chassis-exe", str(args.chassis_exe.resolve())])
+    if args.delay_ms is not None:
+        options.extend(["--delay-ms", str(args.delay_ms)])
     cases = (
         (config, mode, omega)
         for config in args.realism_configs
@@ -101,11 +175,14 @@ def main():
             sys.executable, str(ROOT / "sim/run_vision_loop.py"), "--headless", "--no-panel",
             "--preset", "off", "--realism", config, "--duration", str(args.duration),
             "--target-mode", mode, "--target-omega", str(omega), "--stats-json", str(path),
+            *options,
         ]
         print(f"[{index}] {mode} omega={omega} {config}", file=sys.stderr, flush=True)
         row = dict.fromkeys(METRICS)
         row.update(mode=mode, omega=omega, realism=config, duration=args.duration,
                    stats_json=str(path), returncode=None, status="ok")
+        if args.label is not None:
+            row["label"] = args.label
         try:
             with path.with_suffix(".log").open("w") as log:
                 active = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
@@ -117,7 +194,7 @@ def main():
                 row["status"] = f"exit {row['returncode']}"
             metrics = _read_metrics(path)
             row.update(metrics)
-            if len(metrics) < len(METRICS) and row["status"] == "ok":
+            if not REQUIRED_METRICS.issubset(metrics) and row["status"] == "ok":
                 row["status"] = "incomplete stats"
         except (OSError, ValueError) as exc:
             row["error"] = str(exc)
@@ -128,6 +205,8 @@ def main():
         rows.append(row)
 
     table = _markdown(rows)
+    if baseline_rows is not None:
+        table += "\n" + _comparison_markdown(baseline_rows, rows)
     print(table, end="")
     if args.out_md:
         args.out_md.parent.mkdir(parents=True, exist_ok=True)
