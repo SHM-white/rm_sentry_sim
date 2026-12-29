@@ -154,3 +154,23 @@ Hybrid MIT 将速度反馈放在驱动侧，消除了抑制约 17.8 Hz 同步带
 **仿真选型**建议在 `gimbal_real` 和 `sim2real_gap` 下优先使用 Hybrid MIT。两者的平均和最低命中率均优于 `NativeVelocity`，但 `sim2real_gap` 的平均脱靶距离增加了 0.46 cm。在 `tensioner_drag` 和 `belt_play` 下，Hybrid MIT 的平均脱靶距离缩短，平均命中率却分别下降了 3.6 和 2.7 个百分点。
 
 **实车默认仍用 `NativeVelocity`。** 切换前须在台架上核实 DM-J4310 实物的 `PMAX/VMAX/TMAX` 和驱动侧 `kd=1.55` 的实际缩放关系。
+
+### 横移幅频鲁棒性扫描（`--strafe-amp` / `--strafe-hz`）
+
+Window #5 在 `configs/realism_gimbal_real.yaml` 下扫描两组正弦横移（`strafe`）工况，每次 8 s。4 次运行均为 `by_disables = 0`、`in_frame_rate = 1.000`。表中带正负号的数值为 Hybrid MIT 相对同工况 `NativeVelocity` 的变化量。
+
+**振幅 0.45 m，频率 0.25 Hz（`a_peak ≈ 1.11 m/s²`）**
+
+| 后端 | 矩阵 | `plate_rate` | `lightbar` | `mean_miss_cm`（cm） | `by_trq_rms`（N·m） | `by_trq_peak`（N·m） |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| NativeVelocity | `matrix-riax4kvf` | 0.620（44/71） | 0.620 | 8.95 | 0.55 | 2.80 |
+| Hybrid MIT | `matrix-epmlbt5s` | 0.576（38/66，-0.044） | 0.530 | 9.45（+0.50） | 0.35（-0.20，-36%） | 1.71 |
+
+**振幅 0.80 m，频率 0.40 Hz（`a_peak ≈ 5.05 m/s²`）**
+
+| 后端 | 矩阵 | `plate_rate` | `center_err_px`（px） | `mean_miss_cm`（cm） | `by_trq_rms`（N·m） | `by_trq_peak`（N·m） |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| NativeVelocity | `matrix-8x23iz7o` | 0.139（10/72） | 285.6 | 12.09 | 1.36 | 4.75 |
+| Hybrid MIT | `matrix-pj5g3pkw` | 0.137（10/73，-0.002） | 291.1 | 10.45（-1.64） | 0.76（-0.60，-44%） | 3.87 |
+
+横移峰值加速度达到 5.05 m/s² 时，11 维 CV-EKF 开环提前量观测器的加速度限幅（`ekf_accel_lead_max_m_s2 = 2.0`）限制了跟踪提前量。两组正弦换向负载下，Hybrid MIT 分别将大 yaw 扭矩 RMS 降低了 **36% 和 44%**。
