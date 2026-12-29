@@ -983,6 +983,8 @@ def _run_gui() -> int:
             built_info = "存在（无版本元数据）"
         else:
             built_info = "尚未编译，启动时将自动编译" if st != "sim" else "尚未编译"
+        if st != "sim" and backend_var.get() == "mit":
+            built_info += "\nHybrid MIT（kd=1.55）仿真已验证；实车默认仍推荐 NativeVelocity"
         built_info_var.set(f"已编译 HIL 固件{backend_tag}：{built_info}")
 
         need_fw, fw_reason = _needs_build(st, fw_ref_var.get(), bool(force_rebuild_var.get()), fw_root)
@@ -1287,7 +1289,7 @@ def _run_tui() -> int:
         "sim": f"直连 C++ (模式={prefs['sim_mode']})",
     }.get(prefs["sim_type"], prefs["sim_type"])
     if prefs["sim_type"] in ("vision_hil", "hil"):
-        mode_desc += f" | 大Yaw 后端={prefs['big_yaw_backend']}"
+        mode_desc += f" | 大Yaw 后端={prefs['big_yaw_backend']} ({fw_root.name})"
     print(
         f"当前已保存配置: {mode_desc} | 固件={prefs['fw_ref']} | 机器人模型={prefs['model_path']} | "
         f"裁判面板={'开' if prefs.get('enable_judge_gui', True) else '关'} | "
@@ -1422,7 +1424,12 @@ def _run_tui() -> int:
         _record_autoaim_meta()
 
     cmd = _run_cmd(prefs, from_gui=False, has_display=has_display)
-    print(f"\n[启动] {' '.join(cmd)}\n")
+    backend_info = ""
+    if prefs["sim_type"] in ("vision_hil", "hil"):
+        backend = prefs["big_yaw_backend"]
+        backend_name = "Hybrid MIT" if backend == "mit" else "NativeVelocity"
+        backend_info = f"大Yaw 后端={backend} ({backend_name}, {fw_root.name})\n"
+    print(f"\n[启动] {backend_info}{' '.join(cmd)}\n")
 
     def launch() -> int:
         # Forward launcher signals and wait for the child to finish writing its stats.
