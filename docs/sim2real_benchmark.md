@@ -22,9 +22,11 @@ Window #5 起，启动器在 `big_yaw_backend` 选项旁直接显示固件就绪
 使用上述默认构建目录时，`--backend` 自动选择双板固件并设置结果标签。先保存原生后端基线，再对比 MIT 后端。
 
 ```bash
-python3 scripts/run_vision_matrix.py --backend native --out-json native.json
+python3 scripts/run_vision_matrix.py --backend native --out-json native.json --out-csv native.csv
 python3 scripts/run_vision_matrix.py --backend mit --compare native.json --out-md mit.md
 ```
+
+`--out-csv` 可与 `--out-md`、`--out-json` 同时使用，按工况逐行导出 UTF-8 CSV，便于用电子表格分析或绘图。
 
 如需自定义构建目录，可按以下示例构建并显式指定双板路径。
 

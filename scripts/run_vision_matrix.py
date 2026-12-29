@@ -2,6 +2,7 @@
 """Run a sequential matrix of headless vision loops and report scoring and tracking metrics."""
 
 import argparse
+import csv
 import json
 import math
 from pathlib import Path
@@ -57,6 +58,7 @@ def _arguments():
     parser.add_argument("--label", help="Tag each result row")
     parser.add_argument("--out-md", type=Path)
     parser.add_argument("--out-json", type=Path)
+    parser.add_argument("--out-csv", type=Path, default=None, help="Write benchmark rows as CSV")
     parser.add_argument("--compare", type=Path, default=None,
                         help="Compare against a baseline matrix saved by --out-json")
     args = parser.parse_args()
@@ -103,6 +105,16 @@ def _read_metrics(path):
             raise ValueError(f"invalid {key}")
         metrics[key] = value
     return metrics
+
+
+def _write_csv(path, rows):
+    columns = ("mode", "omega", "bullet_speed", "realism", "label", *METRICS,
+               "returncode", "status", "stats_json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=columns, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
 
 
 def _markdown(rows):
@@ -317,6 +329,8 @@ def main():
     if args.out_json:
         args.out_json.parent.mkdir(parents=True, exist_ok=True)
         args.out_json.write_text(json.dumps(output, indent=2) + "\n", encoding="utf-8")
+    if args.out_csv:
+        _write_csv(args.out_csv, rows)
     if interrupted:
         return 128 + interrupted
     return int(any(row["status"] != "ok" for row in rows))
