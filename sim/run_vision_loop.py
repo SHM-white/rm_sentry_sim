@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 AUTOAIM = Path(os.environ.get("RM2026_AUTOAIM", "/home/shm-white/RM2026-AutoAim"))
 CAMERA = Path("/tmp/rm_sentry_cam.sock")
 MPC = Path("/tmp/rm_sentry_mpc")
+TRAJECTORY_FLAGS = ("--strafe-amp", "--strafe-hz", "--radial-amp", "--radial-hz")
 
 
 def _arguments():
@@ -30,6 +31,8 @@ def _arguments():
                         choices=("static", "spin", "strafe", "complex", "strafe_spin", "complex_spin"))
     parser.add_argument("--target-dist", type=float, default=3.2)
     parser.add_argument("--target-omega", type=float, default=3.0)
+    for flag in TRAJECTORY_FLAGS:
+        parser.add_argument(flag, type=float, default=None)
     parser.add_argument("--target-color", choices=("red", "blue"), default="red")
     parser.add_argument("--realism", default=str(ROOT / "configs/realism_gimbal_real.yaml"),
                         help="Realism YAML path, or 'none' to disable")
@@ -76,6 +79,10 @@ def _hil_command(args):
         "--yolo-model", args.yolo_model,
         "--stats-json", str(args.stats_json.resolve()),
     ]
+    for flag in TRAJECTORY_FLAGS:
+        value = getattr(args, flag[2:].replace("-", "_"))
+        if value is not None:
+            command.extend([flag, str(value)])
     if args.gimbal_exe is not None:
         command.extend(["--gimbal-exe", str(args.gimbal_exe.resolve())])
     if args.chassis_exe is not None:

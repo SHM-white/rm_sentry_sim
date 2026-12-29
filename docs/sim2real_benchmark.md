@@ -15,7 +15,7 @@
 
 ## 双后端构建与矩阵对比
 
-用同一份固件工作树分别构建两个后端，构建目录分开保存。
+日常启动时，可通过 `sim/launcher.py` 的 `big_yaw_backend` 选择 `native` 或 `mit`。批量对比时，用同一份固件工作树分别构建两个后端，构建目录分开保存。
 
 ```bash
 scripts/build_firmware.sh --ref worktree --big-yaw-backend native --build-root build/native
@@ -33,6 +33,8 @@ python3 scripts/run_vision_matrix.py \
 ```
 
 对每组轨迹、角速度和预设保持相同输入。切换到 MIT 的双板文件，改用 `--label mit --out-md mit.md --out-json mit.json`，并用 `--compare` 对照基线结果。逐工况查看大 yaw 扭矩均方根 `by_trq_rms`、峰值 `by_trq_peak` 和失能次数 `by_disables`。
+
+`scripts/run_vision_matrix.py` 支持用 `--bullet-speeds` 扫描多档球速，用 `--strafe-amp`、`--strafe-hz` 设置横移振幅和频率，用 `--radial-amp`、`--radial-hz` 设置径向运动振幅和频率。报告新增小 yaw 差值的均方根 `sy_delta_rms` 和峰值 `sy_delta_peak`，并自动生成 `**Summary**` 汇总行。
 
 ## DM-J4310 HIL 实测摘要
 
@@ -62,3 +64,27 @@ python3 scripts/run_vision_matrix.py \
 
 - 6 类工况共 9 组测量，平均装甲板命中率从 44.5% 提升至 52.8%，但两组纯自旋（`spin`）的命中率均下降。
 - 使用 `NativeVelocity` 时，`in_frame_rate = 1.000`，`by_disables = 0`，大 yaw 扭矩均方根 `by_trq_rms = 0.07–1.93 N·m`。
+
+## Window #5 开环加速度前馈与球速鲁棒性实测
+
+`w5_gain28` 采用 `ekf_accel_lead_gain=2.8`、`tau_s=0.16`、`max=2.0`，共运行 9 次。相较基线，`mean_plate_rate` 从 0.445 升至 0.557（+11.2 个百分点），`min_plate_rate` 从 0.192 升至 0.371。`mean_miss_cm = 8.64 cm`，`max_by_trq_rms = 1.79 N·m`。
+
+| 重点工况（@ 后为角速度，单位 rad/s） | 基线命中率 | `w5_gain28` 命中率 | 增幅（百分点） |
+| --- | ---: | ---: | ---: |
+| `static` | 95.7% | 97.1% | +1.4 |
+| `strafe` | 19.2% | 56.9% | +37.8 |
+| `complex` | 20.8% | 45.2% | +24.4 |
+| `strafe_spin@7` | 26.6% | 47.1% | +20.6 |
+| `complex_spin@7` | 30.3% | 40.0% | +9.7 |
+
+增幅沿用实测汇总值，与表中已舍入的命中率之差最多相差 0.1 个百分点。
+
+**球速鲁棒性**三档球速下，`static` 命中率均超过 94%，`strafe` 的命中率波动最大。
+
+| 工况 | 13 m/s | 15 m/s | 17 m/s |
+| --- | ---: | ---: | ---: |
+| `static` | 94.5% | 97.2% | 95.9% |
+| `spin@3` | 75.7% | 82.9% | 81.4% |
+| `strafe` | 41.1% | 61.1% | 56.9% |
+
+球速扫描汇总为 `mean_plate_rate = 0.763`，`mean_miss_cm = 6.39 cm`，`max_by_trq_rms = 1.50 N·m`。

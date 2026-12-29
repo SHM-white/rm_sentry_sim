@@ -44,7 +44,6 @@ AUTOAIM_ROOT = Path(os.environ.get("RM2026_AUTOAIM", "/home/shm-white/RM2026-Aut
 AUTOAIM_BIN = AUTOAIM_ROOT / "build" / "auto_aim_debug_mpc"
 AUTOAIM_CONFIG = AUTOAIM_ROOT / "configs" / "sentry_mujoco.yaml"
 BUILD_FW = PROJECT_ROOT / "build_fw"
-META_FILE = BUILD_FW / "firmware_meta.json"
 RUNS_DIR = PROJECT_ROOT / "data" / "runs"
 AUTOAIM_META_FILE = BUILD_FW / "autoaim_meta.json"
 CPP_EXT_META_FILE = BUILD_FW / "cpp_ext_meta.json"
@@ -52,6 +51,8 @@ HIL_MODULE_DIR = PROJECT_ROOT / "hil_module"
 PREFS_FILE = BUILD_FW / "launcher_prefs.json"
 
 PREFS_VERSION = 5
+
+BIG_YAW_BACKENDS = [("native", "native（默认）"), ("mit", "MIT")]
 
 # (key, display_label, hil_preset, realism_rel_path_for_preset_off)
 REALISM_PROFILES: list[tuple[str, str, str, str | None]] = [
@@ -143,6 +144,7 @@ def _make_default_prefs() -> dict[str, Any]:
         "prefs_version": PREFS_VERSION,
         "sim_type": "vision_hil",
         "fw_ref": _default_fw_ref(),
+        "big_yaw_backend": "native",
         "model_path": "models/sentry_lite.xml",
         "realism_profile": "gimbal_real",
         "target_car": True,
@@ -173,8 +175,12 @@ def _make_default_prefs() -> dict[str, Any]:
     }
 
 
-def _read_built_meta() -> dict[str, Any]:
-    return read_metadata(META_FILE)
+def _firmware_root(prefs: dict[str, Any]) -> Path:
+    return PROJECT_ROOT / "build_fw_mit" if prefs.get("big_yaw_backend") == "mit" else BUILD_FW
+
+
+def _read_built_meta(root: Path) -> dict[str, Any]:
+    return read_metadata(root / "firmware_meta.json")
 
 
 def _firmware_label(meta: dict[str, Any]) -> str:
@@ -184,10 +190,10 @@ def _firmware_label(meta: dict[str, Any]) -> str:
     return label
 
 
-def _hil_binaries_exist() -> bool:
+def _hil_binaries_exist(root: Path) -> bool:
     return (
-        (BUILD_FW / "sentry_gimbal" / "zephyr" / "zephyr.exe").is_file()
-        and (BUILD_FW / "sentry_chassis" / "zephyr" / "zephyr.exe").is_file()
+        (root / "sentry_gimbal" / "zephyr" / "zephyr.exe").is_file()
+        and (root / "sentry_chassis" / "zephyr" / "zephyr.exe").is_file()
     )
 
 
@@ -195,23 +201,23 @@ def _sim_extension_exists() -> bool:
     return any((PROJECT_ROOT / "sim").glob("_skywalker_ctrl*.so"))
 
 
-def _hil_mtimes_match(meta: dict[str, Any]) -> bool:
+def _hil_mtimes_match(meta: dict[str, Any], root: Path) -> bool:
     binaries = meta.get("binaries", {})
     for board in ("sentry_gimbal", "sentry_chassis"):
         recorded = binaries.get(board, {}).get("mtime")
-        path = BUILD_FW / board / "zephyr" / "zephyr.exe"
+        path = root / board / "zephyr" / "zephyr.exe"
         if not isinstance(recorded, (float, int)) or abs(recorded - path.stat().st_mtime) > 1e-3:
             return False
     return True
 
 
-def _needs_build(sim_type: str, fw_ref: str, force_rebuild: bool) -> tuple[bool, str]:
+def _needs_build(sim_type: str, fw_ref: str, force_rebuild: bool, root: Path = BUILD_FW) -> tuple[bool, str]:
     if force_rebuild:
         return True, "已勾选强制重新编译"
     if sim_type in ("vision_hil", "hil"):
-        if not _hil_binaries_exist():
+        if not _hil_binaries_exist(root):
             return True, "未找到已编译的双板固件"
-        meta = _read_built_meta()
+        meta = _read_built_meta(root)
         hil_fp = compute_hil_module_fingerprint(HIL_MODULE_DIR)
         if fw_ref == "worktree":
             wt = compute_worktree_state(SKYWALKER_CODE)
@@ -219,7 +225,7 @@ def _needs_build(sim_type: str, fw_ref: str, force_rebuild: bool) -> tuple[bool,
             if (meta.get("ref") == "worktree" and meta.get("source_dir") == str(SKYWALKER_CODE)
                     and meta.get("head_sha") == wt["head_sha"]
                     and meta.get("worktree_fingerprint") == wt["fingerprint"]
-                    and meta.get("hil_module_fingerprint") == hil_fp and _hil_mtimes_match(meta)):
+                    and meta.get("hil_module_fingerprint") == hil_fp and _hil_mtimes_match(meta, root)):
                 return False, f"worktree 固件与当前源码一致 ({version})"
             return True, f"worktree 本地源码或 HIL 模块已变更 ({version})，将执行增量构建"
         target_full, _ = _git_info(fw_ref)
@@ -299,6 +305,8 @@ def _load_prefs() -> dict[str, Any]:
         prefs["sim_type"] = "vision_hil"
     if prefs.get("realism_profile") not in REALISM_BY_KEY:
         prefs["realism_profile"] = "gimbal_real"
+    if prefs.get("big_yaw_backend") not in ("native", "mit"):
+        prefs["big_yaw_backend"] = "native"
     if prefs.get("fw_ref") not in ("main", "dev", "worktree"):
         prefs["fw_ref"] = _default_fw_ref()
     if prefs.get("camera_fps") not in dict(CAMERA_FPS_OPTIONS):
@@ -320,10 +328,15 @@ def _save_prefs(prefs: dict[str, Any]) -> None:
         pass
 
 
-def _build_cmd(sim_type: str, fw_ref: str, force_rebuild: bool) -> list[str]:
-    if sim_type in ("vision_hil", "hil"):
-        cmd = ["bash", str(PROJECT_ROOT / "scripts" / "build_firmware.sh"), "--ref", fw_ref]
-        if force_rebuild:
+def _build_cmd(prefs: dict[str, Any]) -> list[str]:
+    fw_ref = prefs["fw_ref"]
+    if prefs["sim_type"] in ("vision_hil", "hil"):
+        cmd = [
+            "bash", str(PROJECT_ROOT / "scripts" / "build_firmware.sh"), "--ref", fw_ref,
+            "--big-yaw-backend", prefs.get("big_yaw_backend", "native"),
+            "--build-root", str(_firmware_root(prefs)),
+        ]
+        if prefs.get("force_rebuild"):
             cmd.append("-p")
         return cmd
     return ["bash", str(PROJECT_ROOT / "scripts" / "setup.sh"), "--ref", fw_ref, "--skip-pip"]
@@ -368,6 +381,13 @@ def _run_cmd(prefs: dict[str, Any], from_gui: bool, has_display: bool) -> list[s
     model_arg = str(PROJECT_ROOT / model_rel)
     profile_key = str(prefs.get("realism_profile", "gimbal_real"))
     _, hil_preset, realism_rel = REALISM_BY_KEY.get(profile_key, REALISM_BY_KEY["gimbal_real"])
+    firmware_args = []
+    if prefs.get("big_yaw_backend") == "mit":
+        root = _firmware_root(prefs)
+        firmware_args = [
+            "--gimbal-exe", str(root / "sentry_gimbal" / "zephyr" / "zephyr.exe"),
+            "--chassis-exe", str(root / "sentry_chassis" / "zephyr" / "zephyr.exe"),
+        ]
 
     if prefs["sim_type"] == "vision_hil":
         # Full closed-loop vision requires start_mode=nav on /tmp/rm_sentry_mpc,
@@ -385,6 +405,7 @@ def _run_cmd(prefs: dict[str, Any], from_gui: bool, has_display: bool) -> list[s
         cmd = [
             py,
             str(PROJECT_ROOT / "sim" / "run_vision_loop.py"),
+            *firmware_args,
             "--model", model_arg,
             "--start-mode", "nav",
             "--preset", "off",
@@ -418,6 +439,7 @@ def _run_cmd(prefs: dict[str, Any], from_gui: bool, has_display: bool) -> list[s
         cmd = [
             py,
             str(PROJECT_ROOT / "sim" / "run_hil.py"),
+            *firmware_args,
             "--model", model_arg,
             "--preset", hil_preset,
             "--start-mode", str(prefs["hil_mode"]),
@@ -491,7 +513,7 @@ def _run_with_manifest(
         if rel:
             realism_file = PROJECT_ROOT / rel
 
-    firmware = read_metadata(CPP_EXT_META_FILE) if sim_type == "sim" else _read_built_meta()
+    firmware = read_metadata(CPP_EXT_META_FILE) if sim_type == "sim" else _read_built_meta(_firmware_root(prefs))
     manifest = create_run_manifest(
         RUNS_DIR, sim_type=sim_type, fw_ref=prefs["fw_ref"], command=cmd, prefs=prefs,
         project_root=PROJECT_ROOT, firmware_meta=firmware, realism_file=realism_file,
@@ -563,6 +585,7 @@ def _run_gui() -> int:
         saved_model = model_keys[0]
     model_var = tk.StringVar(value=saved_model)
     realism_var = tk.StringVar(value=str(prefs.get("realism_profile", "gimbal_real")))
+    backend_var = tk.StringVar(value=prefs["big_yaw_backend"])
 
     target_car_var = tk.BooleanVar(value=bool(prefs.get("target_car", True)))
     target_mode_var = tk.StringVar(value=str(prefs.get("target_mode", "spin")))
@@ -639,6 +662,13 @@ def _run_gui() -> int:
                 break
 
     model_combo.bind("<<ComboboxSelected>>", _on_model_combo)
+
+    backend_combo = ttk.Combobox(
+        combo_row, state="readonly", textvariable=backend_var,
+        values=[key for key, _ in BIG_YAW_BACKENDS], width=7,
+    )
+    backend_combo.pack(side="right")
+    ttk.Label(combo_row, text="大Yaw 后端：").pack(side="right", padx=(10, 0))
 
     ttk.Label(combo_row, text="物理逼真度：").pack(side="left")
     realism_labels = {k: lbl for k, lbl, _, _ in REALISM_PROFILES}
@@ -824,6 +854,7 @@ def _run_gui() -> int:
             "prefs_version": PREFS_VERSION,
             "sim_type": sim_type_var.get(),
             "fw_ref": fw_ref_var.get(),
+            "big_yaw_backend": backend_var.get(),
             "model_path": model_var.get(),
             "realism_profile": realism_var.get(),
             "target_car": bool(target_car_var.get()),
@@ -857,6 +888,7 @@ def _run_gui() -> int:
         d = _make_default_prefs()
         sim_type_var.set(str(d["sim_type"]))
         fw_ref_var.set(str(d["fw_ref"]))
+        backend_var.set(d["big_yaw_backend"])
         model_var.set(str(d["model_path"]))
         model_combo.set(model_labels.get(d["model_path"], models[0][1]))
         realism_var.set(str(d["realism_profile"]))
@@ -940,15 +972,18 @@ def _run_gui() -> int:
             nav_win_chk.configure(state="disabled")
             realism_combo.configure(state="disabled")
 
-        meta = _read_built_meta()
-        if _hil_binaries_exist() and meta:
+        backend_combo.configure(state="disabled" if st == "sim" else "readonly")
+        fw_root = _firmware_root({"big_yaw_backend": backend_var.get()})
+        meta = _read_built_meta(fw_root)
+        built = _hil_binaries_exist(fw_root)
+        if built and meta:
             built_info_var.set(f"已编译 HIL 固件：{_firmware_label(meta)}  (时间: {meta.get('built_at', '-')})")
-        elif _hil_binaries_exist():
+        elif built:
             built_info_var.set("已编译 HIL 固件：存在（无版本元数据）")
         else:
             built_info_var.set("已编译 HIL 固件：尚未编译")
 
-        need_fw, fw_reason = _needs_build(st, fw_ref_var.get(), bool(force_rebuild_var.get()))
+        need_fw, fw_reason = _needs_build(st, fw_ref_var.get(), bool(force_rebuild_var.get()), fw_root)
         need_aa, aa_reason = _needs_autoaim_build(st)
         parts: list[str] = []
         parts.append(("▶ 将自动编译固件：" if need_fw else "✓ ") + fw_reason)
@@ -958,6 +993,7 @@ def _run_gui() -> int:
 
     sim_type_var.trace_add("write", _refresh_status_labels)
     fw_ref_var.trace_add("write", _refresh_status_labels)
+    backend_var.trace_add("write", _refresh_status_labels)
     force_rebuild_var.trace_add("write", _refresh_status_labels)
 
     def _set_buttons(busy: bool) -> None:
@@ -1015,10 +1051,10 @@ def _run_gui() -> int:
         p = _collect_prefs()
         _save_prefs(p)
         try:
-            need_fw, reason = _needs_build(p["sim_type"], p["fw_ref"], p["force_rebuild"])
+            need_fw, reason = _needs_build(p["sim_type"], p["fw_ref"], p["force_rebuild"], _firmware_root(p))
             if build_only or need_fw:
                 root.after(0, lambda: status_var.set(f"正在编译固件 {p['fw_ref']} ({reason})..."))
-                bcmd = _build_cmd(p["sim_type"], p["fw_ref"], p["force_rebuild"])
+                bcmd = _build_cmd(p)
                 rc = _run_subprocess_streaming(bcmd, f"编译固件 {p['fw_ref']}")
                 if rc != 0:
                     _enqueue_log(f"[LAUNCHER] 固件编译失败 (exit={rc})\n")
@@ -1231,8 +1267,9 @@ def _run_tui() -> int:
     print("=" * 72)
     print("  SkyWalker 哨兵 MuJoCo 仿真 — 交互式终端启动器 (零参数一键启动)")
     print("=" * 72)
-    meta = _read_built_meta()
-    if _hil_binaries_exist() and meta:
+    fw_root = _firmware_root(prefs)
+    meta = _read_built_meta(fw_root)
+    if _hil_binaries_exist(fw_root) and meta:
         print(f"当前已编译 HIL 固件: {_firmware_label(meta)}")
     mode_desc = {
         "vision_hil": (f"全套视觉闭环 (靶车={prefs['target_mode']}/{prefs['target_color']}, "
@@ -1241,6 +1278,8 @@ def _run_tui() -> int:
         "hil": f"双板 HIL (档位={prefs['hil_mode']}, 逼真度={prefs['realism_profile']})",
         "sim": f"直连 C++ (模式={prefs['sim_mode']})",
     }.get(prefs["sim_type"], prefs["sim_type"])
+    if prefs["sim_type"] in ("vision_hil", "hil"):
+        mode_desc += f" | 大Yaw 后端={prefs['big_yaw_backend']}"
     print(
         f"当前已保存配置: {mode_desc} | 固件={prefs['fw_ref']} | 机器人模型={prefs['model_path']} | "
         f"裁判面板={'开' if prefs.get('enable_judge_gui', True) else '关'} | "
@@ -1292,6 +1331,9 @@ def _run_tui() -> int:
             if cur_prof not in {k for k, _ in profile_opts}:
                 cur_prof = "gimbal_real"
             prefs["realism_profile"] = _ask_choice("4) 选择物理逼真度 / 预设:", profile_opts, cur_prof)
+            prefs["big_yaw_backend"] = _ask_choice(
+                "选择大Yaw 电机 DM-J4310 后端:", BIG_YAW_BACKENDS, prefs["big_yaw_backend"],
+            )
             prefs["enable_judge_gui"] = _ask_yes_no("是否自动启动模拟裁判系统面板 (RM2027)?", bool(prefs.get("enable_judge_gui", True)))
             prefs["enable_nav_window"] = _ask_yes_no("是否自动启动决策/导航串口窗口 (AA06/裁判日志)?", bool(prefs.get("enable_nav_window", True)))
 
@@ -1339,17 +1381,18 @@ def _run_tui() -> int:
             prefs["spin"] = _ask_yes_no("启动即开小陀螺?", bool(prefs["spin"]))
             prefs["with_mpc"] = _ask_yes_no("启用内置 TinyMPC 模拟自瞄?", bool(prefs["with_mpc"]))
 
-        need_check, _ = _needs_build(prefs["sim_type"], prefs["fw_ref"], False)
+        fw_root = _firmware_root(prefs)
+        need_check, _ = _needs_build(prefs["sim_type"], prefs["fw_ref"], False, fw_root)
         if not need_check:
             force = _ask_yes_no("固件已是所选版本，是否强制重新编译?", False)
 
     prefs["force_rebuild"] = force
     _save_prefs(prefs)
 
-    need_fw, reason = _needs_build(prefs["sim_type"], prefs["fw_ref"], force)
+    need_fw, reason = _needs_build(prefs["sim_type"], prefs["fw_ref"], force, fw_root)
     if need_fw or force:
         print(f"\n[编译] 固件需要编译：{reason}")
-        rc = subprocess.call(_build_cmd(prefs["sim_type"], prefs["fw_ref"], force), cwd=str(PROJECT_ROOT))
+        rc = subprocess.call(_build_cmd(prefs), cwd=str(PROJECT_ROOT))
         if rc != 0:
             return rc
         if prefs["sim_type"] == "sim":

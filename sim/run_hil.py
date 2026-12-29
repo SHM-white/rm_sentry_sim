@@ -251,6 +251,10 @@ def main() -> int:
                         choices=("static", "spin", "strafe", "complex", "strafe_spin", "complex_spin"))
     vision.add_argument("--target-dist", type=float, default=3.2)
     vision.add_argument("--target-omega", type=float, default=3.0)
+    vision.add_argument("--strafe-amp", type=float, default=0.6)
+    vision.add_argument("--strafe-hz", type=float, default=0.25)
+    vision.add_argument("--radial-amp", type=float, default=0.45)
+    vision.add_argument("--radial-hz", type=float, default=0.17)
     vision.add_argument("--camera-stream", action="store_true")
     vision.add_argument("--camera-fps", type=float, default=100.0)
     vision.add_argument("--camera-socket", default="/tmp/rm_sentry_cam.sock")
@@ -373,7 +377,11 @@ def main() -> int:
     if args.target_car:
         from ballistics import BallisticTracker
 
-        target = target_scene.TargetCarController(model, mode=args.target_mode, omega=args.target_omega)
+        target = target_scene.TargetCarController(
+            model, mode=args.target_mode, omega=args.target_omega,
+            strafe_amp=args.strafe_amp, strafe_hz=args.strafe_hz,
+            radial_amp=args.radial_amp, radial_hz=args.radial_hz,
+        )
         ballistics = BallisticTracker(bullet_speed=args.bullet_speed,
                                       mocap_ids=target_scene.get_ball_mocap_ids(model))
         ballistics.sync_mocap(data)
@@ -716,6 +724,9 @@ def main() -> int:
     trq_sq_sum = 0.0
     trq_peak = 0.0
     trq_samples = 0
+    sy_delta_sq_sum = 0.0
+    sy_delta_peak = 0.0
+    sy_delta_samples = 0
     run_start = wall_t0
 
     try:
@@ -784,6 +795,10 @@ def main() -> int:
                 trq_sq_sum += trq * trq
                 trq_peak = max(trq_peak, abs(trq))
                 trq_samples += 1
+                delta = float(hw.small_yaw_enc_rel_rad - SMALL_YAW_CENTER_RAD)
+                sy_delta_sq_sum += delta * delta
+                sy_delta_peak = max(sy_delta_peak, abs(delta))
+                sy_delta_samples += 1
 
             camera_due = camera is not None and step_idx >= next_camera_step
             if target is not None:
@@ -966,6 +981,11 @@ def main() -> int:
                     trq_rms_nm=sqrt(trq_sq_sum / trq_samples) if trq_samples else 0.0,
                     trq_peak_nm=trq_peak,
                     enabled_samples=trq_samples,
+                ),
+                small_yaw=dict(
+                    delta_rms_rad=sqrt(sy_delta_sq_sum / sy_delta_samples) if sy_delta_samples else 0.0,
+                    delta_peak_rad=sy_delta_peak,
+                    enabled_samples=sy_delta_samples,
                 ),
                 camera=camera.summary() if camera else {},
                 tracking=tracking.summary() if tracking else {},

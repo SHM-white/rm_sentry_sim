@@ -6,6 +6,7 @@ import json
 import math
 from pathlib import Path
 import signal
+from statistics import mean
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MODES = ("static", "spin", "strafe", "complex", "strafe_spin", "complex_spin")
+TRAJECTORY_FLAGS = ("--strafe-amp", "--strafe-hz", "--radial-amp", "--radial-hz")
 # Report column -> HIL section, field, and legacy flat key.
 METRIC_SOURCES = {
     "shots": ("ballistics", "shots_fired", "shots"),
@@ -27,6 +29,8 @@ METRIC_SOURCES = {
     "by_trq_rms": ("big_yaw", "trq_rms_nm", "by_trq_rms"),
     "by_trq_peak": ("big_yaw", "trq_peak_nm", "by_trq_peak"),
     "by_disables": ("big_yaw", "disable_count", "by_disables"),
+    "sy_delta_rms": ("small_yaw", "delta_rms_rad", "sy_delta_rms"),
+    "sy_delta_peak": ("small_yaw", "delta_peak_rad", "sy_delta_peak"),
     "elapsed_s": ("runtime", "sim_time_s", "elapsed_s"),
 }
 METRICS = tuple(METRIC_SOURCES)
@@ -38,6 +42,10 @@ def _arguments():
     parser.add_argument("--modes", nargs="+", choices=MODES, default=MODES)
     parser.add_argument("--omegas", nargs="+", type=float, default=[3.0],
                         help="Angular speeds in rad/s for spinning modes only (default: 3.0)")
+    for flag in TRAJECTORY_FLAGS:
+        parser.add_argument(flag, type=float, default=None)
+    parser.add_argument("--bullet-speeds", nargs="+", type=float, default=None,
+                        help="Sphere speeds in m/s to sweep for each case")
     parser.add_argument("--realism-configs", nargs="+", default=["configs/realism_gimbal_real.yaml"],
                         help="Realism YAML paths relative to the repository root, or 'none'")
     parser.add_argument("--duration", type=float, default=12.0, help="Seconds per run (default: 12)")
@@ -56,6 +64,13 @@ def _arguments():
         parser.error("--delay-ms must be finite and non-negative")
     if not all(math.isfinite(speed) for speed in args.omegas):
         parser.error("--omegas must be finite")
+    for flag in TRAJECTORY_FLAGS:
+        value = getattr(args, flag[2:].replace("-", "_"))
+        if value is not None and (not math.isfinite(value) or value < 0):
+            parser.error(f"{flag} must be finite and non-negative")
+    if args.bullet_speeds is not None and not all(
+            math.isfinite(speed) and speed > 0 for speed in args.bullet_speeds):
+        parser.error("--bullet-speeds must be finite and positive")
     return args
 
 
@@ -82,10 +97,26 @@ def _read_metrics(path):
 
 def _markdown(rows):
     label = ("label",) if rows and "label" in rows[0] else ()
+    speed = ("bullet_speed",) if rows and "bullet_speed" in rows[0] else ()
     metrics = [key for key in METRICS
-               if not key.startswith("by_") or any(row.get(key) is not None for row in rows)]
-    columns = ("mode", "omega", "realism", *label, *metrics, "status")
+               if not key.startswith(("by_", "sy_")) or any(row.get(key) is not None for row in rows)]
+    columns = ("mode", "omega", *speed, "realism", *label, *metrics, "status")
     return _markdown_table(columns, rows)
+
+
+def _summary(rows):
+    ok = [row for row in rows if row["status"] == "ok"]
+    rates = [row["plate_rate"] for row in ok if row.get("plate_rate") is not None]
+    misses = [row["mean_miss_cm"] for row in ok if row.get("mean_miss_cm") is not None]
+    torques = [row["by_trq_rms"] for row in ok if row.get("by_trq_rms") is not None]
+    fields = [
+        "mean_plate_rate=" + (f"{mean(rates):.3f}" if rates else "—"),
+        "min_plate_rate=" + (f"{min(rates):.3f}" if rates else "—"),
+        "mean_miss_cm=" + (f"{mean(misses):.5g}" if misses else "—"),
+    ]
+    if torques:
+        fields.append(f"max_by_trq_rms={max(torques):.5g}")
+    return "**Summary** " + ", ".join(fields) + "\n"
 
 
 def _markdown_table(columns, rows):
@@ -108,15 +139,17 @@ def _markdown_table(columns, rows):
 
 def _comparison_markdown(baseline_rows, rows):
     def key(row):
-        return row["mode"], float(row["omega"]), row["realism"]
+        return row["mode"], float(row["omega"]), row["realism"], row.get("bullet_speed")
 
     baseline = {key(row): row for row in baseline_rows}
-    columns = ("mode", "omega", "realism", "before_plate", "after_plate", "delta_plate",
+    speed = ("bullet_speed",) if rows and "bullet_speed" in rows[0] else ()
+    columns = ("mode", "omega", *speed, "realism", "before_plate", "after_plate", "delta_plate",
                "before_miss_cm", "after_miss_cm", "status")
     comparisons = []
     for row in rows:
-        mode, omega, realism = key(row)
-        previous = baseline.get((mode, omega, realism), {})
+        case = key(row)
+        mode, omega, realism, bullet_speed = case
+        previous = baseline.get(case, {})
         before, after = previous.get("plate_rate"), row.get("plate_rate")
         status = row.get("status", "ok")
         if not previous:
@@ -124,7 +157,8 @@ def _comparison_markdown(baseline_rows, rows):
         elif previous.get("status", "ok") != "ok":
             status = f"{previous['status']} → {status}"
         comparisons.append(dict(
-            mode=mode, omega=omega, realism=realism, before_plate=before, after_plate=after,
+            mode=mode, omega=omega, realism=realism, bullet_speed=bullet_speed,
+            before_plate=before, after_plate=after,
             delta_plate=after - before if before is not None and after is not None else None,
             before_miss_cm=previous.get("mean_miss_cm"), after_miss_cm=row.get("mean_miss_cm"),
             status=status,
@@ -160,14 +194,19 @@ def main():
         options.extend(["--chassis-exe", str(args.chassis_exe.resolve())])
     if args.delay_ms is not None:
         options.extend(["--delay-ms", str(args.delay_ms)])
+    for flag in TRAJECTORY_FLAGS:
+        value = getattr(args, flag[2:].replace("-", "_"))
+        if value is not None:
+            options.extend([flag, str(value)])
     cases = (
-        (config, mode, omega)
+        (config, mode, omega, bullet_speed)
         for config in args.realism_configs
         for mode in dict.fromkeys(args.modes)
         for omega in (dict.fromkeys(args.omegas) if mode.endswith("spin") else (0.0,))
+        for bullet_speed in (dict.fromkeys(args.bullet_speeds) if args.bullet_speeds is not None else (None,))
     )
     rows = []
-    for index, (config, mode, omega) in enumerate(cases, 1):
+    for index, (config, mode, omega, bullet_speed) in enumerate(cases, 1):
         if interrupted:
             break
         path = directory / f"{index:03d}-{mode}.json"
@@ -177,8 +216,13 @@ def main():
             "--target-mode", mode, "--target-omega", str(omega), "--stats-json", str(path),
             *options,
         ]
-        print(f"[{index}] {mode} omega={omega} {config}", file=sys.stderr, flush=True)
         row = dict.fromkeys(METRICS)
+        progress = f"[{index}] {mode} omega={omega} {config}"
+        if bullet_speed is not None:
+            command.extend(["--bullet-speed", str(bullet_speed)])
+            row["bullet_speed"] = bullet_speed
+            progress += f" bullet_speed={bullet_speed}"
+        print(progress, file=sys.stderr, flush=True)
         row.update(mode=mode, omega=omega, realism=config, duration=args.duration,
                    stats_json=str(path), returncode=None, status="ok")
         if args.label is not None:
@@ -207,6 +251,8 @@ def main():
     table = _markdown(rows)
     if baseline_rows is not None:
         table += "\n" + _comparison_markdown(baseline_rows, rows)
+    if len(rows) > 1:
+        table += "\n" + _summary(rows)
     print(table, end="")
     if args.out_md:
         args.out_md.parent.mkdir(parents=True, exist_ok=True)
