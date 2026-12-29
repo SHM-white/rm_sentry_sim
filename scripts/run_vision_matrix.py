@@ -137,6 +137,37 @@ def _markdown_table(columns, rows):
     return "\n".join(lines) + "\n"
 
 
+def _load_matrix_rows(path):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(data, dict) and "rows" in data:
+        return data["rows"]
+    return data
+
+
+def _comparison_summary(matched):
+    def delta(metric, aggregate):
+        pairs = [(before[metric], after[metric]) for before, after in matched
+                 if before.get(metric) is not None and after.get(metric) is not None]
+        if not pairs:
+            return None
+        before, after = zip(*pairs)
+        return aggregate(after) - aggregate(before)
+
+    summary = {"matched_cases": len(matched)}
+    fields = [f"matched={len(matched)}"]
+    for name, metric, aggregate, precision in (
+        ("delta_mean_plate_rate", "plate_rate", mean, 3),
+        ("delta_min_plate_rate", "plate_rate", min, 3),
+        ("delta_mean_miss_cm", "mean_miss_cm", mean, 2),
+        ("delta_max_by_trq_rms", "by_trq_rms", max, 2),
+    ):
+        value = delta(metric, aggregate)
+        summary[name] = value
+        if value is not None or metric != "by_trq_rms":
+            fields.append(f"{name}=" + (f"{value:+.{precision}f}" if value is not None else "—"))
+    return summary, "**Compare Summary** " + ", ".join(fields) + "\n"
+
+
 def _comparison_markdown(baseline_rows, rows):
     def key(row):
         return row["mode"], float(row["omega"]), row["realism"], row.get("bullet_speed")
@@ -146,10 +177,13 @@ def _comparison_markdown(baseline_rows, rows):
     columns = ("mode", "omega", *speed, "realism", "before_plate", "after_plate", "delta_plate",
                "before_miss_cm", "after_miss_cm", "status")
     comparisons = []
+    matched = []
     for row in rows:
         case = key(row)
         mode, omega, realism, bullet_speed = case
         previous = baseline.get(case, {})
+        if previous.get("status") == row.get("status") == "ok":
+            matched.append((previous, row))
         before, after = previous.get("plate_rate"), row.get("plate_rate")
         status = row.get("status", "ok")
         if not previous:
@@ -163,14 +197,15 @@ def _comparison_markdown(baseline_rows, rows):
             before_miss_cm=previous.get("mean_miss_cm"), after_miss_cm=row.get("mean_miss_cm"),
             status=status,
         ))
-    return _markdown_table(columns, comparisons)
+    summary, line = _comparison_summary(matched)
+    return _markdown_table(columns, comparisons) + "\n" + line, summary
 
 
 def main():
     args = _arguments()
     baseline_rows = None
     if args.compare is not None:
-        baseline_rows = json.loads(args.compare.read_text(encoding="utf-8"))
+        baseline_rows = _load_matrix_rows(args.compare)
     base = ROOT / "build_fw/matrix_runs"
     base.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix="matrix-", dir=base))
@@ -249,8 +284,11 @@ def main():
         rows.append(row)
 
     table = _markdown(rows)
+    output = rows
     if baseline_rows is not None:
-        table += "\n" + _comparison_markdown(baseline_rows, rows)
+        comparison, compare_summary = _comparison_markdown(baseline_rows, rows)
+        table += "\n" + comparison
+        output = {"rows": rows, "compare_summary": compare_summary}
     if len(rows) > 1:
         table += "\n" + _summary(rows)
     print(table, end="")
@@ -259,7 +297,7 @@ def main():
         args.out_md.write_text(table, encoding="utf-8")
     if args.out_json:
         args.out_json.parent.mkdir(parents=True, exist_ok=True)
-        args.out_json.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
+        args.out_json.write_text(json.dumps(output, indent=2) + "\n", encoding="utf-8")
     if interrupted:
         return 128 + interrupted
     return int(any(row["status"] != "ok" for row in rows))

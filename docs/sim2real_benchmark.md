@@ -17,6 +17,8 @@
 
 日常启动时，可通过 `sim/launcher.py` 的 `big_yaw_backend` 选择 `native` 或 `mit`。批量对比时，用同一份固件工作树分别构建两个后端，构建目录分开保存。
 
+Window #5 起，启动器在 `big_yaw_backend` 选项旁直接显示固件就绪状态。`native: build_fw` 对应原生速度后端，`mit: build_fw_mit` 对应 MIT 后端。
+
 ```bash
 scripts/build_firmware.sh --ref worktree --big-yaw-backend native --build-root build/native
 scripts/build_firmware.sh --ref worktree --big-yaw-backend mit --build-root build/mit
@@ -35,6 +37,13 @@ python3 scripts/run_vision_matrix.py \
 对每组轨迹、角速度和预设保持相同输入。切换到 MIT 的双板文件，改用 `--label mit --out-md mit.md --out-json mit.json`，并用 `--compare` 对照基线结果。逐工况查看大 yaw 扭矩均方根 `by_trq_rms`、峰值 `by_trq_peak` 和失能次数 `by_disables`。
 
 `scripts/run_vision_matrix.py` 支持用 `--bullet-speeds` 扫描多档球速，用 `--strafe-amp`、`--strafe-hz` 设置横移振幅和频率，用 `--radial-amp`、`--radial-hz` 设置径向运动振幅和频率。报告新增小 yaw 差值的均方根 `sy_delta_rms` 和峰值 `sy_delta_peak`，并自动生成 `**Summary**` 汇总行。
+
+Window #5 起，使用 `--compare native.json` 时，Markdown 报告会追加 `**Compare Summary**` 行，列出当前矩阵相对基线的汇总差值（当前值 − 基线值）。`--out-json` 的输出格式取决于是否启用对比。
+
+| 运行方式 | JSON 顶层结构 |
+| --- | --- |
+| 不带 `--compare` | 保持原有的逐工况列表 `[...]`，兼容已有读取脚本 |
+| 带 `--compare` | 对象 `{"rows": ..., "compare_summary": ...}`，其中 `rows` 为逐工况列表，`compare_summary` 为汇总差值 |
 
 ## DM-J4310 HIL 实测摘要
 
@@ -88,3 +97,51 @@ python3 scripts/run_vision_matrix.py \
 | `strafe` | 41.1% | 61.1% | 56.9% |
 
 球速扫描汇总为 `mean_plate_rate = 0.763`，`mean_miss_cm = 6.39 cm`，`max_by_trq_rms = 1.50 N·m`。
+
+## Window #5 双板闭环 HIL 对比（Hybrid MIT vs NativeVelocity）
+
+Hybrid MIT 采用驱动侧速度反馈 `mit_velocity_kd=1.55`，外环设为 `kp=0.0`、`ki=24.0`，扭矩限幅为 ±2.0/±2.2 N·m。以 `NativeVelocity` 为基线，在 4 个预设下共运行 22 次，每次 8 s。全部 22 次均为 `by_disables = 0`、`in_frame_rate = 1.000`。本次对比采用的 DM-J4310 连续额定扭矩为 3.0 N·m，峰值扭矩为 7.0 N·m。
+
+### 各预设汇总
+
+| 逼真度预设 | 次数 | NativeVelocity 矩阵 | Hybrid MIT 矩阵 |
+| --- | ---: | --- | --- |
+| `configs/realism_gimbal_real.yaml` | 9 | `matrix` | `matrix-81ruei5e` |
+| `configs/realism_sim2real_gap.yaml` | 7 | `matrix-4hjbda1d` | `matrix-dtcd6zw_` |
+| `configs/realism_big_yaw_tensioner_drag.yaml` | 3 | `matrix-tiysys_h` | `matrix-po1nr9af` |
+| `configs/realism_big_yaw_belt_play.yaml` | 3 | `matrix-xpw7omhx` | `matrix-9g2t87hp` |
+
+各列按 `NativeVelocity → Hybrid MIT（Δ）` 排列。Δ 沿用对比报告的原始差值，可能与表中已舍入的数值相减略有出入。各预设覆盖的工况不同，应在同一预设内比较后端。
+
+| 预设 | `mean_plate_rate` | `min_plate_rate` | `mean_miss_cm`（cm） | `max_by_trq_rms`（N·m） |
+| --- | ---: | ---: | ---: | ---: |
+| `gimbal_real` | 0.549 → 0.561 (+0.012) | 0.304 → 0.357 (+0.053) | 8.87 → 8.22 (-0.65) | 2.07 → 1.07 (-1.00) |
+| `sim2real_gap` | 0.577 → 0.641 (+0.064) | 0.310 → 0.444 (+0.135) | 8.15 → 8.61 (+0.46) | 1.29 → 1.27 (-0.02) |
+| `tensioner_drag` | 0.778 → 0.742 (-0.036) | 0.548 → 0.438 (-0.110) | 6.79 → 5.89 (-0.90) | 2.03 → 2.04 (+0.00) |
+| `belt_play` | 0.781 → 0.754 (-0.027) | 0.582 → 0.559 (-0.023) | 6.77 → 5.40 (-1.36) | 0.50 → 0.99 (+0.48) |
+
+### Hybrid MIT 逐工况装甲板命中率
+
+`@` 后为角速度（rad/s），Δ 为相对 `NativeVelocity` 的百分点变化。“—”表示未提供差值。`tensioner_drag` 和 `belt_play` 均只测了 `static`、`spin@3`、`strafe` 三组，结果见上表。
+
+| 工况 | `gimbal_real` | Δ（百分点） | `sim2real_gap` | Δ（百分点） |
+| --- | ---: | ---: | ---: | ---: |
+| `static` | 97.2%（70/72） | — | 97.2% | +0.0 |
+| `spin@3` | 88.6% | — | 82.9% | -1.6 |
+| `spin@7` | 66.7% | +5.8 | 75.4% | +11.6 |
+| `strafe` | 63.0% | -6.8 | 58.3% | +1.4 |
+| `complex` | 41.7% | +4.2 | 44.4% | +5.6 |
+| `strafe_spin@3` | 36.6% | -4.0 | 44.9% | +13.9 |
+| `strafe_spin@7` | 38.6% | +0.9 | 45.7% | +14.3 |
+| `complex_spin@3` | 37.1% | +3.8 | 未测 | 未测 |
+| `complex_spin@7` | 35.7% | +5.3 | 未测 | 未测 |
+
+### 扭矩与后端选择
+
+Window #4 的纯扭矩 MIT（`kp=2.0`、`ki=18.0`、限幅 ±2.5 N·m）在 `sim2real_gap` 下出现饱和，`by_trq_rms` 为 3.93–4.02 N·m，峰值为 6.55–6.78 N·m。Hybrid MIT 将该预设的最大扭矩 RMS 从 4.02 降至 1.27 N·m，降幅约 68%。在 `tensioner_drag` 下，纯扭矩 MIT 的 RMS 为 2.05–3.82 N·m，Hybrid MIT 的最大值为 2.04 N·m。
+
+Hybrid MIT 将速度反馈放在驱动侧，消除了抑制约 17.8 Hz 同步带虚位抖动时的 CAN 往返延迟。4 个预设中，大 yaw 扭矩 RMS 最高为 2.04 N·m，低于连续额定值 3.0 N·m，留有 0.96 N·m 余量。
+
+**仿真选型**建议在 `gimbal_real` 和 `sim2real_gap` 下优先使用 Hybrid MIT。两者的平均和最低命中率均优于 `NativeVelocity`，但 `sim2real_gap` 的平均脱靶距离增加了 0.46 cm。在 `tensioner_drag` 和 `belt_play` 下，Hybrid MIT 的平均脱靶距离缩短，平均命中率却分别下降了 3.6 和 2.7 个百分点。
+
+**实车默认仍用 `NativeVelocity`。** 切换前须在台架上核实 DM-J4310 实物的 `PMAX/VMAX/TMAX` 和驱动侧 `kd=1.55` 的实际缩放关系。

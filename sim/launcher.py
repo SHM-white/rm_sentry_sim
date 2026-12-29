@@ -976,12 +976,14 @@ def _run_gui() -> int:
         fw_root = _firmware_root({"big_yaw_backend": backend_var.get()})
         meta = _read_built_meta(fw_root)
         built = _hil_binaries_exist(fw_root)
+        backend_tag = f" [后端={backend_var.get()}: {fw_root.name}]" if st != "sim" else ""
         if built and meta:
-            built_info_var.set(f"已编译 HIL 固件：{_firmware_label(meta)}  (时间: {meta.get('built_at', '-')})")
+            built_info = f"{_firmware_label(meta)}  (时间: {meta.get('built_at', '-')})"
         elif built:
-            built_info_var.set("已编译 HIL 固件：存在（无版本元数据）")
+            built_info = "存在（无版本元数据）"
         else:
-            built_info_var.set("已编译 HIL 固件：尚未编译")
+            built_info = "尚未编译，启动时将自动编译" if st != "sim" else "尚未编译"
+        built_info_var.set(f"已编译 HIL 固件{backend_tag}：{built_info}")
 
         need_fw, fw_reason = _needs_build(st, fw_ref_var.get(), bool(force_rebuild_var.get()), fw_root)
         need_aa, aa_reason = _needs_autoaim_build(st)
@@ -1263,14 +1265,20 @@ def _ask_yes_no(prompt: str, default: bool) -> bool:
 
 def _run_tui() -> int:
     prefs = _load_prefs()
+
+    def print_readiness(fw_root: Path) -> None:
+        built = _hil_binaries_exist(fw_root)
+        status = "已就绪" if built else "未编译"
+        meta = _read_built_meta(fw_root) if built else None
+        version = f"  {_firmware_label(meta)}" if meta else ""
+        print(f"HIL 固件 [后端={prefs['big_yaw_backend']}: {fw_root.name}]：{status}{version}")
+
     has_display = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
     print("=" * 72)
     print("  SkyWalker 哨兵 MuJoCo 仿真 — 交互式终端启动器 (零参数一键启动)")
     print("=" * 72)
     fw_root = _firmware_root(prefs)
-    meta = _read_built_meta(fw_root)
-    if _hil_binaries_exist(fw_root) and meta:
-        print(f"当前已编译 HIL 固件: {_firmware_label(meta)}")
+    print_readiness(fw_root)
     mode_desc = {
         "vision_hil": (f"全套视觉闭环 (靶车={prefs['target_mode']}/{prefs['target_color']}, "
                        f"相机={prefs['camera_fps']} Hz, 模型={prefs['yolo_profile']}, "
@@ -1334,6 +1342,10 @@ def _run_tui() -> int:
             prefs["big_yaw_backend"] = _ask_choice(
                 "选择大Yaw 电机 DM-J4310 后端:", BIG_YAW_BACKENDS, prefs["big_yaw_backend"],
             )
+            selected_root = _firmware_root(prefs)
+            if selected_root != fw_root:
+                fw_root = selected_root
+                print_readiness(fw_root)
             prefs["enable_judge_gui"] = _ask_yes_no("是否自动启动模拟裁判系统面板 (RM2027)?", bool(prefs.get("enable_judge_gui", True)))
             prefs["enable_nav_window"] = _ask_yes_no("是否自动启动决策/导航串口窗口 (AA06/裁判日志)?", bool(prefs.get("enable_nav_window", True)))
 
@@ -1381,7 +1393,6 @@ def _run_tui() -> int:
             prefs["spin"] = _ask_yes_no("启动即开小陀螺?", bool(prefs["spin"]))
             prefs["with_mpc"] = _ask_yes_no("启用内置 TinyMPC 模拟自瞄?", bool(prefs["with_mpc"]))
 
-        fw_root = _firmware_root(prefs)
         need_check, _ = _needs_build(prefs["sim_type"], prefs["fw_ref"], False, fw_root)
         if not need_check:
             force = _ask_yes_no("固件已是所选版本，是否强制重新编译?", False)
