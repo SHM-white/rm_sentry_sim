@@ -190,8 +190,11 @@ def _comparison_summary(matched):
         ("delta_min_plate_rate", "plate_rate", min, 3),
         ("delta_mean_miss_cm", "mean_miss_cm", mean, 2),
         ("delta_max_by_trq_rms", "by_trq_rms", max, 2),
+        ("delta_mean_vision_empty_rate", "vision_empty_rate", mean, 3),
     ):
         value = delta(metric, aggregate)
+        if metric == "vision_empty_rate" and value is None:
+            continue
         summary[name] = value
         if value is not None or metric != "by_trq_rms":
             fields.append(f"{name}=" + (f"{value:+.{precision}f}" if value is not None else "—"))
