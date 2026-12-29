@@ -134,6 +134,7 @@ def _summary(rows):
     rates = [row["plate_rate"] for row in ok if row.get("plate_rate") is not None]
     misses = [row["mean_miss_cm"] for row in ok if row.get("mean_miss_cm") is not None]
     torques = [row["by_trq_rms"] for row in ok if row.get("by_trq_rms") is not None]
+    empty_rates = [row["vision_empty_rate"] for row in ok if row.get("vision_empty_rate") is not None]
     fields = [
         "mean_plate_rate=" + (f"{mean(rates):.3f}" if rates else "—"),
         "min_plate_rate=" + (f"{min(rates):.3f}" if rates else "—"),
@@ -141,6 +142,8 @@ def _summary(rows):
     ]
     if torques:
         fields.append(f"max_by_trq_rms={max(torques):.5g}")
+    if empty_rates:
+        fields.append(f"mean_vision_empty_rate={mean(empty_rates):.3f}")
     return "**Summary** " + ", ".join(fields) + "\n"
 
 
