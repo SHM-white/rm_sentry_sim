@@ -163,8 +163,8 @@ def get_ball_mocap_ids(model) -> list[int]:
 
 class TargetCarController:
     def __init__(self, model, mode="spin", dist=None, base_z=None, omega=4.0,
-                 strafe_amp=0.6, strafe_hz=0.25):
-        if mode not in ("static", "spin", "strafe_spin"):
+                 strafe_amp=0.6, strafe_hz=0.25, *, radial_amp=0.45, radial_hz=0.17):
+        if mode not in ("static", "spin", "strafe", "complex", "strafe_spin", "complex_spin"):
             raise ValueError(f"Unknown target mode {mode}")
         car = model.body("target_car")
         self.mocap_id = int(model.body_mocapid[car.id])
@@ -172,14 +172,19 @@ class TargetCarController:
         self.base_z = float(car.pos[2]) if base_z is None else base_z
         self.mode, self.omega = mode, omega
         self.strafe_amp, self.strafe_hz = strafe_amp, strafe_hz
+        self.radial_amp, self.radial_hz = radial_amp, radial_hz
         self.panel_ids = [model.body(f"target_panel_{k}").id for k in range(4)]
 
     def step(self, data, sim_time_s):
-        y = 0.0
-        if self.mode == "strafe_spin":
-            y = self.strafe_amp * math.sin(math.tau * self.strafe_hz * sim_time_s)
-        yaw = 0.0 if self.mode == "static" else self.omega * sim_time_s
-        data.mocap_pos[self.mocap_id] = (self.dist, y, self.base_z)
+        x, y = self.dist, 0.0
+        if self.mode in ("strafe", "strafe_spin", "complex", "complex_spin"):
+            phase = math.tau * self.strafe_hz * sim_time_s
+            y = self.strafe_amp * math.sin(phase)
+            if self.mode in ("complex", "complex_spin"):
+                x += self.radial_amp * math.sin(math.tau * self.radial_hz * sim_time_s)
+                y += 0.25 * self.strafe_amp * math.sin(2.1 * phase + 0.7)
+        yaw = self.omega * sim_time_s if self.mode.endswith("spin") else 0.0
+        data.mocap_pos[self.mocap_id] = (x, y, self.base_z)
         data.mocap_quat[self.mocap_id] = (math.cos(yaw / 2), 0, 0, math.sin(yaw / 2))
 
     def get_panel_world_poses(self, data, include_corners: bool = False) -> list[dict]:

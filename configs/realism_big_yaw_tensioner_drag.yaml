@@ -1,0 +1,47 @@
+# Printed sliding block. Third spatial harmonic is a test hypothesis.
+# Equivalent bench fit. See analysis/big_yaw_drag/REPRO_REPORT.md for assumptions.
+enabled: true
+seed: 123
+scale: 1.0
+
+small_yaw:
+  viscous_nm_per_rad_s: 0.28
+
+big_yaw:
+  torque_limit_nm: 7.0
+  vel_kp: 1.55
+  vel_ki: 46.0
+  vel_int_limit_nm: 1.65
+  vel_fb_tau_ms: 3.0
+  torque_tau_ms: 5.0
+  motor_inertia_kg_m2: 0.008
+  motor_viscous_nm_per_rad_s: 0.02
+  motor_coulomb_nm: 0.1
+  motor_stiction_nm: 0.15
+  belt_backlash_rad: 0.009
+  belt_stiffness_nm_per_rad: 150.0
+  belt_damping_nm_s_per_rad: 1.35
+  viscous_nm_per_rad_s: 0.05
+  coulomb_nm: 1.45
+  stiction_nm: 2.25
+  stribeck_vel_rad_s: 1.55
+  friction_ripple_nm: 0.44
+  friction_ripple_cycles_per_rev: 3
+  assist_torque_nm: 0.0
+
+pitch:
+  fb_vel_noise_rad_s: 0.04
+  torque_tau_ms: 2.0
+  torque_ripple_frac: 0.04
+  cogging_nm: 0.04
+  cogging_cycles_per_rev: 12
+  coulomb_nm: 0.06
+  stiction_nm: 0.1
+  viscous_nm_per_rad_s: 0.04
+  backlash_rad: 0.002
+
+head_imu:
+  gyro_hf_noise_rad_s: 0.032
+  gyro_vib_torque_gain: 0.015
+  quat_noise_rad: 0.002
+  gyro_turn_on_bias_scale: 0.2

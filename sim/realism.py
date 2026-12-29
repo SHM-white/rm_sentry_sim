@@ -36,6 +36,18 @@ class BigYawRealism:
     belt_damping_nm_s_per_rad: float = 0.0
     motor_inertia_kg_m2: float = 0.008   # reflected rotor and driving pulley
     motor_viscous_nm_per_rad_s: float = 0.02
+    stribeck_vel_rad_s: float = 0.0      # rad/s, positive enables smooth breakaway decay
+    friction_ripple_nm: float = 0.0      # N m, periodic belt/pulley drag amplitude
+    friction_ripple_cycles_per_rev: int = 12  # cycles per load revolution, unscaled
+    motor_coulomb_nm: float = 0.0        # N m, driving pulley in the two-inertia model
+    motor_stiction_nm: float = 0.0       # N m, driving pulley breakaway threshold
+    assist_torque_nm: float = 0.0        # N m, external hand assist along rotation
+    # Internal drive parameters are independent of realism.scale.
+    vel_kp: float = 4.0                  # N m/(rad/s)
+    vel_ki: float = 15.0                 # N m/rad
+    vel_int_limit_nm: float = 6.0        # N m, integrator clamp
+    torque_limit_nm: float = 10.0        # N m, peak motor torque
+    vel_fb_tau_ms: float = 0.0           # ms, zero passes velocity feedback through
 
 
 @dataclass
@@ -263,9 +275,10 @@ class Stiction:
     demand without directly changing velocity. Zero coefficients are transparent.
     """
 
-    def __init__(self, coulomb, stiction):
+    def __init__(self, coulomb, stiction, stribeck_vel: float = 0.0):
         self.coulomb = max(0.0, float(coulomb))
         self.stiction = max(self.coulomb, float(stiction))
+        self.stribeck_vel = max(0.0, float(stribeck_vel))
 
     def resist(self, demand, velocity):
         if self.coulomb == 0 and self.stiction == 0:
@@ -273,5 +286,9 @@ class Stiction:
         if abs(velocity) < 1e-3:
             if abs(demand) <= self.stiction:
                 return demand, True
-            return math.copysign(self.coulomb, demand), False
+            breakaway = self.stiction if self.stribeck_vel > 0.0 else self.coulomb
+            return math.copysign(breakaway, demand), False
+        if self.stribeck_vel > 0.0:
+            decay = math.exp(-((velocity / self.stribeck_vel) ** 2))
+            return math.copysign(self.coulomb + (self.stiction - self.coulomb) * decay, velocity), False
         return math.copysign(self.coulomb, velocity), False

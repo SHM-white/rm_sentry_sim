@@ -57,6 +57,7 @@ PREFS_VERSION = 5
 REALISM_PROFILES: list[tuple[str, str, str, str | None]] = [
     ("gimbal_real", "实车云台逼真度（推荐，含云台噪声/摩擦/振动）", "off", "configs/realism_gimbal_real.yaml"),
     ("big_yaw_belt_play", "大Yaw同步带虚位（未张紧皮带间隙+弹性冲击）", "off", "configs/realism_big_yaw_belt_play.yaml"),
+    ("big_yaw_tensioner_drag", "大Yaw张紧块高阻力（1Hz正速抖动复现与调参基准）", "off", "configs/realism_big_yaw_tensioner_drag.yaml"),
     ("standard", "标准物理仿真（基础噪声，无额外复现项）", "off", None),
     ("repro_all", "故障复现全集（现象1零漂 + 现象2大Yaw滞后）", "all", "configs/fidelity/repro_all.yaml"),
     ("repro_bug1", "复现现象1（carrier IMU 零偏漂移）", "bug1", "configs/fidelity/bug1_carrier_bias.yaml"),
@@ -66,9 +67,12 @@ REALISM_PROFILES: list[tuple[str, str, str, str | None]] = [
 REALISM_BY_KEY = {k: (lbl, preset, rel) for k, lbl, preset, rel in REALISM_PROFILES}
 
 TARGET_MODES: list[tuple[str, str]] = [
-    ("spin", "原地小陀螺 (spin)"),
     ("static", "静止靶车 (static)"),
+    ("spin", "原地小陀螺 (spin)"),
+    ("strafe", "横向平移 (strafe)"),
+    ("complex", "复合变速平移 (complex)"),
     ("strafe_spin", "平移+小陀螺 (strafe_spin)"),
+    ("complex_spin", "复合变速平移+小陀螺 (complex_spin)"),
 ]
 
 TARGET_COLORS: list[tuple[str, str]] = [
@@ -684,9 +688,10 @@ def _run_gui() -> int:
     vision_sub = ttk.Frame(param_card)
     v_row1 = ttk.Frame(vision_sub)
     v_row1.pack(fill="x", pady=(0, 3))
-    ttk.Label(v_row1, text="靶车运动：").pack(side="left")
-    for mk, ml in TARGET_MODES:
-        ttk.Radiobutton(v_row1, text=ml, value=mk, variable=target_mode_var).pack(side="left", padx=4)
+    ttk.Label(v_row1, text="靶车运动：").grid(row=0, column=0, rowspan=2)
+    for index, (mk, ml) in enumerate(TARGET_MODES):
+        ttk.Radiobutton(v_row1, text=ml, value=mk, variable=target_mode_var).grid(
+            row=index // 3, column=1 + index % 3, sticky="w", padx=4)
 
     v_row2 = ttk.Frame(vision_sub)
     v_row2.pack(fill="x", pady=2)

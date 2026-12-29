@@ -3,7 +3,7 @@ Hardware-in-the-Loop (HIL) Bus & Sensor Emulator for SkyWalker Zephyr Firmware.
 
 Emulates over UDP + PTYs so unmodified sentry_gimbal & sentry_chassis ELFs run directly:
   - DJI GM6020 / M3508 / M2006 CAN frames (feedback + command decoding)
-  - DM-J4310 MIT (pitch) & Native Velocity (big_yaw) CAN frames + Enable/Disable state machine
+  - DM-J4310 MIT (pitch, big_yaw) & Native Velocity (big_yaw) CAN frames + Enable/Disable state machine
   - DM-IMU CAN3 active reporter (accel, gyro, 4x14-bit quaternion)
   - Carrier & Chassis BMI088 6-axis IMU UDP streams
   - DJI DR16 18-byte remote control + keyboard/mouse frames
@@ -45,6 +45,12 @@ PITCH_DIR = -1.0
 
 BIG_YAW_FWD_ZERO_RAD = 0.048638
 BIG_YAW_DIR = -1.0
+# Chassis CAN3 command ID -> mode, motor ID, feedback ID, encoder direction.
+_BIG_YAW_DRIVES = {
+    0x206: ("velocity", 6, 0x11, BIG_YAW_DIR),
+    0x002: ("mit", 2, 0x12, 1.0),
+    0x006: ("mit", 6, 0x11, BIG_YAW_DIR),
+}
 
 STEER_ZEROS = [3060, 5145, 6517, 4431]  # FL(1), FR(4), RL(2), RR(3)
 STEER_DIRS = [-1.0, -1.0, -1.0, -1.0]
@@ -65,6 +71,16 @@ def _float_to_uint(val: float, lo: float, hi: float, bits: int) -> int:
 def _uint_to_float(raw: int, lo: float, hi: float, bits: int) -> float:
     full = (1 << bits) - 1
     return float(raw) * (hi - lo) / float(full) + lo
+
+
+def _decode_dm_mit(data: bytes) -> tuple[float, float, float, float, float]:
+    return (
+        _uint_to_float((data[0] << 8) | data[1], -12.5, 12.5, 16),
+        _uint_to_float((data[2] << 4) | (data[3] >> 4), -30.0, 30.0, 12),
+        _uint_to_float(((data[3] & 0x0F) << 8) | data[4], 0.0, 500.0, 12),
+        _uint_to_float((data[5] << 4) | (data[6] >> 4), 0.0, 5.0, 12),
+        _uint_to_float(((data[6] & 0x0F) << 8) | data[7], -10.0, 10.0, 12),
+    )
 
 
 def _encode_dji_fb(ticks: int, rpm: int, current_raw: int, temp_c: int = 35) -> bytes:
@@ -207,11 +223,16 @@ class CanImuHwBridge:
         self.pitch_mit = (0.0, 0.0, 0.0, 0.0, 0.0)  # pos, vel, kp, kd, trq_ff
         self.pitch_last_trq = 0.0
 
-        # Big-Yaw DM-J4310 Velocity state + internal PI controller
+        # Big-Yaw DM-J4310 defaults to Native Velocity until a CAN3 command selects MIT.
+        (self.big_yaw_mode, self.big_yaw_motor_id,
+         self.big_yaw_master_id, self.big_yaw_dir) = _BIG_YAW_DRIVES[0x206]
         self.big_yaw_enabled = False
         self.big_yaw_vel_cmd_enc = 0.0
+        self.big_yaw_mit = (0.0, 0.0, 0.0, 0.0, 0.0)
         self.big_yaw_pi_int = 0.0
         self.big_yaw_last_trq = 0.0
+        self.big_yaw_friction_nm = 0.0
+        self.big_yaw_vel_err = 0.0
         self._by_belt_active = False
         self._by_motor_pos = 0.0
         self._by_motor_vel = 0.0
@@ -238,7 +259,7 @@ class CanImuHwBridge:
         # sensor coordinates. Thereafter hold the last transmitted wire value.
         self.head_yaw_est_rad = _quat_yaw(data.sensordata[self.s_head_quat[0]:self.s_head_quat[1]])
         self.small_yaw_enc_rel_rad = SMALL_YAW_CENTER_RAD + SMALL_YAW_DIR * float(data.qpos[self.sy_qpos])
-        self.big_yaw_enc_rad = BIG_YAW_FWD_ZERO_RAD + BIG_YAW_DIR * float(data.qpos[self.by_qpos])
+        self.big_yaw_enc_rad = BIG_YAW_FWD_ZERO_RAD + self.big_yaw_dir * float(data.qpos[self.by_qpos])
         self._init_realism()
 
     def _init_realism(self) -> None:
@@ -262,9 +283,12 @@ class CanImuHwBridge:
         if self._by_belt_active and c.big_yaw.motor_inertia_kg_m2 <= 0.0:
             raise ValueError("big_yaw.motor_inertia_kg_m2 must be positive with the belt model enabled")
         self._by_lag = FirstOrderLag(c.big_yaw.torque_tau_ms * s / 1000)
+        self._by_vel_fb_filter = FirstOrderLag(c.big_yaw.vel_fb_tau_ms / 1000.0)
         self.reset_realism_states()
         self._sy_lag = FirstOrderLag(c.small_yaw.torque_tau_ms * s / 1000)
-        self._by_friction = Stiction(c.big_yaw.coulomb_nm * s, c.big_yaw.stiction_nm * s)
+        self._by_friction = Stiction(c.big_yaw.coulomb_nm * s, c.big_yaw.stiction_nm * s,
+                                     c.big_yaw.stribeck_vel_rad_s)
+        self._by_motor_friction = Stiction(c.big_yaw.motor_coulomb_nm * s, c.big_yaw.motor_stiction_nm * s)
         self._sy_friction = Stiction(c.small_yaw.coulomb_nm * s, c.small_yaw.stiction_nm * s)
         self._steer_friction = Stiction(c.chassis.steer_coulomb_nm * s, c.chassis.steer_coulomb_nm * s)
         self._sy_encoder_play = Backlash(c.small_yaw.backlash_rad * s)
@@ -380,7 +404,7 @@ class CanImuHwBridge:
                 continue
             data = raw[:dlc]
             is_sy = (board_id, bus_id, can_id) == (0, 1, 0x2FE)
-            is_by = (board_id, bus_id, can_id) == (1, 3, 0x206)
+            is_by = (board_id, bus_id) == (1, 3) and can_id in _BIG_YAW_DRIVES
             is_pitch = (board_id, bus_id, can_id) == (0, 2, 0x001)
             cfg = c.small_yaw if is_sy else c.big_yaw
             if is_pitch and c.pitch is not None:
@@ -419,9 +443,20 @@ class CanImuHwBridge:
         self._by_motor_vel = float(self.data.qvel[self.by_qvel])
         self._by_belt_torque = 0.0
         self.big_yaw_pi_int = 0.0
+        self.big_yaw_friction_nm = 0.0
+        self.big_yaw_vel_err = 0.0
+        self.big_yaw_vel_cmd_enc = 0.0
+        self.big_yaw_enabled = False
+        self.big_yaw_last_trq = 0.0
+        self.big_yaw_disable_count = 0
+        self.big_yaw_mit = (0.0, 0.0, 0.0, 0.0, 0.0)
         if self.realism is not None:
             self._by_lag.value = 0.0
+            self._by_vel_fb_filter.value = 0.0
             self._by_fb_q.clear()
+            self._by_cmd_q.clear()
+            if hasattr(self, "_transmissions") and "by" in self._transmissions:
+                self._transmissions["by"]._initialized = False
             self._by_fb = self._read_realism_big_yaw_feedback()
 
     @property
@@ -445,8 +480,8 @@ class CanImuHwBridge:
         if c is None:
             return None
         cfg, s = c.big_yaw, c.scale
-        pos = BIG_YAW_FWD_ZERO_RAD + BIG_YAW_DIR * self.big_yaw_motor_pos + self._by_zero_error
-        vel = BIG_YAW_DIR * self.big_yaw_motor_vel
+        pos = BIG_YAW_FWD_ZERO_RAD + self.big_yaw_dir * self.big_yaw_motor_pos + self._by_zero_error
+        vel = self.big_yaw_dir * self.big_yaw_motor_vel
         pos += float(self.realism_rng.normal(0, cfg.fb_pos_noise_rad * s))
         vel += float(self.realism_rng.normal(0, cfg.fb_vel_noise_rad_s * s))
         return (float(self._realism_quantize(pos, cfg.fb_pos_lsb_rad)),
@@ -561,44 +596,92 @@ class CanImuHwBridge:
         self._apply_realism_joint("pitch", demand, qd_p, dt_s, self._pitch_friction,
                                   cfg.viscous_nm_per_rad_s * s)
 
+    def _big_yaw_mit_target(self, enc_p, enc_vp, torque_limit):
+        p_des, v_des, kp, kd, t_ff = self.big_yaw_mit
+        self.big_yaw_pi_int = 0.0
+        pos_err = ((p_des - enc_p + 12.5) % 25.0) - 12.5
+        self.big_yaw_vel_err = v_des - enc_vp
+        return _clamp(kp * pos_err + kd * self.big_yaw_vel_err + t_ff,
+                      -torque_limit, torque_limit)
+
+    def _big_yaw_velocity_target(self, vel_fb, dt_s, kp, ki, int_lim, torque_limit):
+        err = self.big_yaw_vel_cmd_enc - vel_fb
+        self.big_yaw_vel_err = err
+        cand_int = _clamp(self.big_yaw_pi_int + ki * err * dt_s, -int_lim, int_lim)
+        trq_raw = kp * err + cand_int
+        if (abs(trq_raw) <= torque_limit or self.big_yaw_pi_int * err < 0.0
+                or (trq_raw > torque_limit and err < 0)
+                or (trq_raw < -torque_limit and err > 0)):
+            self.big_yaw_pi_int = cand_int
+        return _clamp(kp * err + self.big_yaw_pi_int, -torque_limit, torque_limit)
+
     def _apply_realism_big_yaw(self, dt_s):
         c = self.realism
         if c is None:
             return
         cfg, s = c.big_yaw, c.scale
+        torque_limit = max(0.0, cfg.torque_limit_nm)
         if self.big_yaw_enabled:
-            # Same saturation and anti-windup as the legacy loop, measured encoder
-            # velocity shared with delayed CAN feedback instead of perfect qvel.
-            err = self.big_yaw_vel_cmd_enc - self._by_fb[1]
-            cand_int = _clamp(self.big_yaw_pi_int + 15 * err * dt_s, -6, 6)
-            trq_raw = 4 * err + cand_int
-            if abs(trq_raw) <= 10 or (trq_raw > 10 and err < 0) or (trq_raw < -10 and err > 0):
-                self.big_yaw_pi_int = cand_int
-            target = _clamp(4 * err + self.big_yaw_pi_int, -10, 10)
+            if self.big_yaw_mode == "mit":
+                enc_p, enc_vp = self._by_fb
+                target = self._big_yaw_mit_target(enc_p, enc_vp, torque_limit)
+            else:
+                vel_fb = self._by_vel_fb_filter.step(self._by_fb[1], dt_s)
+                int_lim = max(0.0, cfg.vel_int_limit_nm)
+                target = self._big_yaw_velocity_target(vel_fb, dt_s, cfg.vel_kp, cfg.vel_ki,
+                                                        int_lim, torque_limit)
             torque = self._by_lag.step(target, dt_s)
             torque += float(self.realism_rng.normal(0, abs(torque) * cfg.torque_ripple_frac * s))
-            torque = _clamp(float(self._realism_quantize(torque, cfg.torque_quant_nm)), -10, 10)
+            torque = _clamp(float(self._realism_quantize(torque, cfg.torque_quant_nm)),
+                            -torque_limit, torque_limit)
         else:
             self.big_yaw_pi_int = 0.0
             self._by_lag.value = 0.0
+            self._by_vel_fb_filter.value = 0.0
+            self.big_yaw_vel_err = 0.0
             torque = 0.0
         self.big_yaw_last_trq = torque
-        demand = BIG_YAW_DIR * torque
+        demand = self.big_yaw_dir * torque
         self.data.ctrl[self.act_by] = demand
-        if not self._by_belt_active:
-            self._apply_realism_joint("by", demand, float(self.data.qvel[self.by_qvel]), dt_s,
-                                      self._by_friction, cfg.viscous_nm_per_rad_s * s)
-            return
-
-        n_sub = 10
-        h = dt_s / n_sub
         q_load = float(self.data.qpos[self.by_qpos])
         w_load = float(self.data.qvel[self.by_qvel])
+        load_friction = self._by_friction
+        if cfg.friction_ripple_nm > 0.0:
+            ripple = cfg.friction_ripple_nm * s * math.sin(cfg.friction_ripple_cycles_per_rev * q_load)
+            load_friction = Stiction(cfg.coulomb_nm * s + ripple, cfg.stiction_nm * s + ripple,
+                                     cfg.stribeck_vel_rad_s)
+
+        tau_assist = 0.0
+        if cfg.assist_torque_nm > 0.0 and self.big_yaw_enabled:
+            if abs(w_load) > 0.02:
+                assist_dir = math.copysign(1.0, w_load)
+            else:
+                if self.big_yaw_mode == "velocity":
+                    cmd = self.big_yaw_vel_cmd_enc
+                else:
+                    cmd = self.big_yaw_mit[1] if abs(self.big_yaw_mit[1]) > 0.05 else self.big_yaw_mit[4]
+                assist_dir = math.copysign(1.0, self.big_yaw_dir * cmd) if abs(cmd) > 0.05 else 0.0
+            tau_assist = assist_dir * cfg.assist_torque_nm * s
+
+        if self._by_belt_active:
+            load_torque = self._step_big_yaw_belt(cfg, s, demand, q_load, w_load, dt_s)
+        else:
+            load_torque = self._transmit_realism_torque("by", demand, dt_s)
+        resistance, _ = load_friction.resist(load_torque + tau_assist, w_load)
+        self.big_yaw_friction_nm = resistance + cfg.viscous_nm_per_rad_s * s * w_load
+        # ctrl already supplies demand. Apply only the transmission correction and load forces.
+        self.data.qfrc_applied[self.by_qvel] = load_torque - demand + tau_assist - self.big_yaw_friction_nm
+
+    def _step_big_yaw_belt(self, cfg, s, demand, q_load, w_load, dt_s):
         half_play = cfg.belt_backlash_rad * s
         k_belt = cfg.belt_stiffness_nm_per_rad
         c_belt = cfg.belt_damping_nm_s_per_rad
         j_motor = max(1e-4, cfg.motor_inertia_kg_m2)
         b_motor = cfg.motor_viscous_nm_per_rad_s
+        omega_max = max(math.sqrt(max(0.0, k_belt) / j_motor), max(0.0, c_belt) / j_motor)
+        n_sub = max(10, int(math.ceil(dt_s * omega_max / 0.25))) if omega_max > 0.0 else 10
+        h = dt_s / n_sub
+        motor_friction = cfg.motor_coulomb_nm > 0.0 or cfg.motor_stiction_nm > 0.0
         theta_m, omega_m = self._by_motor_pos, self._by_motor_vel
         tau_sum = 0.0
         for step_i in range(n_sub):
@@ -612,18 +695,18 @@ class CanImuHwBridge:
                 tau_b = min(0.0, k_belt * (dtheta + half_play) + c_belt * domega)
             else:
                 tau_b = 0.0
-            alpha_m = (demand - tau_b - b_motor * omega_m) / j_motor
-            omega_m = _clamp(omega_m + alpha_m * h, -60.0, 60.0)
+            net = demand - tau_b - b_motor * omega_m
+            stuck = False
+            if motor_friction:
+                resistance, stuck = self._by_motor_friction.resist(net, omega_m)
+                net -= resistance
+            omega_m = 0.0 if stuck else _clamp(omega_m + (net / j_motor) * h, -60.0, 60.0)
             theta_m += omega_m * h
             tau_sum += tau_b
 
         avg_tau_b = tau_sum / n_sub
         self._by_motor_pos, self._by_motor_vel, self._by_belt_torque = theta_m, omega_m, avg_tau_b
-        resistance, _ = self._by_friction.resist(avg_tau_b, w_load)
-        # Cancel the direct actuator input so the load sees only belt torque and friction.
-        self.data.qfrc_applied[self.by_qvel] = (
-            avg_tau_b - demand - resistance - cfg.viscous_nm_per_rad_s * s * w_load
-        )
+        return avg_tau_b
 
     def _realism_imu_sample(self, name, gyro, accel):
         c = self.realism
@@ -716,7 +799,7 @@ class CanImuHwBridge:
             cfg = None
             if (board_id, bus_id, can_id) == (0, 1, 0x20B):
                 cfg = self.realism.small_yaw
-            elif (board_id, bus_id, can_id) == (1, 3, 0x011):
+            elif (board_id, bus_id) == (1, 3) and can_id in (0x011, 0x012):
                 cfg = self.realism.big_yaw
             elif (board_id, bus_id, can_id) == (0, 2, 0x000):
                 cfg = self.realism.pitch
@@ -772,18 +855,7 @@ class CanImuHwBridge:
                     elif cmd in (0xFD, 0xFB):
                         self.pitch_enabled = False
                 else:
-                    pos_u = (data[0] << 8) | data[1]
-                    vel_u = (data[2] << 4) | (data[3] >> 4)
-                    kp_u = ((data[3] & 0x0F) << 8) | data[4]
-                    kd_u = (data[5] << 4) | (data[6] >> 4)
-                    trq_u = ((data[6] & 0x0F) << 8) | data[7]
-                    self.pitch_mit = (
-                        _uint_to_float(pos_u, -12.5, 12.5, 16),
-                        _uint_to_float(vel_u, -30.0, 30.0, 12),
-                        _uint_to_float(kp_u, 0.0, 500.0, 12),
-                        _uint_to_float(kd_u, 0.0, 5.0, 12),
-                        _uint_to_float(trq_u, -10.0, 10.0, 12),
-                    )
+                    self.pitch_mit = _decode_dm_mit(data)
 
         # Board 1 = sentry_chassis
         elif board_id == 1:
@@ -799,19 +871,43 @@ class CanImuHwBridge:
                 for idx, sl in enumerate(slots):
                     cur_raw = struct.unpack_from(">h", data, sl * 2)[0]
                     self.drive_cmd_a[idx] = _clamp(cur_raw * 20.0 / 16384.0, -20.0, 20.0)
-            elif bus_id == 3 and can_id == 0x206:
-                if dlc == 8 and data[:7] == b"\xff" * 7:
-                    cmd = data[7]
-                    if cmd == 0xFC:
-                        self.big_yaw_enabled = True
-                    elif cmd in (0xFD, 0xFB):
-                        if self.big_yaw_enabled:
-                            self.big_yaw_disable_count += 1
-                        self.big_yaw_enabled = False
-                        self.big_yaw_vel_cmd_enc = 0.0
+            elif bus_id == 3 and can_id in _BIG_YAW_DRIVES:
+                mode, motor_id, master_id, direction = _BIG_YAW_DRIVES[can_id]
+                if dlc < 4 or (mode == "mit" and dlc != 8):
+                    return
+                old_dir = self.big_yaw_dir
+                if mode != self.big_yaw_mode:
+                    self.big_yaw_pi_int = 0.0
+                    self.big_yaw_vel_cmd_enc = 0.0
+                    if self.realism is not None:
+                        self._by_vel_fb_filter.value = self._by_fb[1] if self._by_fb is not None else 0.0
+                self.big_yaw_mode = mode
+                self.big_yaw_motor_id = motor_id
+                self.big_yaw_master_id = master_id
+                self.big_yaw_dir = direction
+                if direction != old_dir and self.realism is not None:
+                    # Delayed samples still have the old encoder sign.
+                    self._by_fb_q.clear()
+                    self._by_lag.value = -self._by_lag.value
+                    self._by_fb = self._read_realism_big_yaw_feedback()
+
+                special = dlc == 8 and data[:7] == b"\xff" * 7
+                if special and data[7] in (0xFC, 0xFD, 0xFB):
+                    enable = data[7] == 0xFC
+                    if self.big_yaw_enabled and not enable:
+                        self.big_yaw_disable_count += 1
+                    self.big_yaw_enabled = enable
+                    if mode == "mit" or not enable:
+                        self.big_yaw_mit = (0.0, 0.0, 0.0, 0.0, 0.0)
                         self.big_yaw_pi_int = 0.0
-                elif dlc >= 4:
-                    self.big_yaw_vel_cmd_enc = _clamp(struct.unpack_from("<f", data, 0)[0], -30.0, 30.0)
+                    if not enable:
+                        self.big_yaw_vel_cmd_enc = 0.0
+                elif mode == "mit":
+                    self.big_yaw_mit = _decode_dm_mit(data)
+                elif not special and dlc >= 4:
+                    val = struct.unpack_from("<f", data, 0)[0]
+                    if math.isfinite(val):
+                        self.big_yaw_vel_cmd_enc = _clamp(val, -30.0, 30.0)
 
     def _step_shooter_motors(self, dt_s: float) -> None:
         for i in (0, 1):
@@ -897,23 +993,22 @@ class CanImuHwBridge:
         else:
             self._apply_legacy_pitch(dt_s, rng, noise_scale)
 
-        # 4. Big Yaw DM-J4310 Native Velocity Loop
+        # 4. Big Yaw DM-J4310
         if self.realism is not None:
             self._apply_realism_big_yaw(dt_s)
             return
-        qd_by = float(self.data.qvel[self.by_qvel])
         if self.big_yaw_enabled:
-            enc_vby = BIG_YAW_DIR * qd_by
-            err = self.big_yaw_vel_cmd_enc - enc_vby
-            cand_int = _clamp(self.big_yaw_pi_int + 15.0 * err * dt_s, -6.0, 6.0)
-            trq_raw = 4.0 * err + cand_int
-            if abs(trq_raw) <= 10.0 or (trq_raw > 10.0 and err < 0) or (trq_raw < -10.0 and err > 0):
-                self.big_yaw_pi_int = cand_int
-            trq_motor = _clamp(4.0 * err + self.big_yaw_pi_int, -10.0, 10.0)
+            enc_vby = self.big_yaw_dir * float(self.data.qvel[self.by_qvel])
+            if self.big_yaw_mode == "mit":
+                enc_p = BIG_YAW_FWD_ZERO_RAD + self.big_yaw_dir * float(self.data.qpos[self.by_qpos]) + self._by_zero_error
+                trq_motor = self._big_yaw_mit_target(enc_p, enc_vby, 10.0)
+            else:
+                trq_motor = self._big_yaw_velocity_target(enc_vby, dt_s, 4.0, 15.0, 6.0, 10.0)
             self.big_yaw_last_trq = trq_motor
-            self.data.ctrl[self.act_by] = BIG_YAW_DIR * trq_motor
+            self.data.ctrl[self.act_by] = self.big_yaw_dir * trq_motor
         else:
             self.big_yaw_pi_int = 0.0
+            self.big_yaw_vel_err = 0.0
             self.big_yaw_last_trq = 0.0
             self.data.ctrl[self.act_by] = 0.0
 
@@ -1036,17 +1131,15 @@ class CanImuHwBridge:
             rpm = int(round(WHEEL_DIRS[i] * WHEEL_GEAR_RATIO * qdd * 60.0 / TWO_PI))
             self._send_can(15022, 1, 2, drive_fb_ids[i], _encode_dji_fb(0, rpm, int(self.drive_cmd_a[i] * 16384.0 / 20.0)))
 
-        # Chassis CAN3: Big Yaw DM-J4310 (0x011, motor_id=6)
-        q_by = float(self.data.qpos[self.by_qpos])
-        qd_by = float(self.data.qvel[self.by_qvel])
-        by_enc = BIG_YAW_FWD_ZERO_RAD + BIG_YAW_DIR * q_by
+        # Chassis CAN3: Big Yaw DM-J4310
         if self.realism is not None:
             by_enc, by_vel = self._by_fb
             by_enc += self._encoder_zero_drift(self.realism.big_yaw)
         else:
-            by_vel = BIG_YAW_DIR * qd_by
-        by_pkt = _encode_dm_fb(6, self.big_yaw_enabled, by_enc, by_vel, self.big_yaw_last_trq)
-        if self._send_can(15023, 1, 3, 0x011, by_pkt):
+            by_enc = BIG_YAW_FWD_ZERO_RAD + self.big_yaw_dir * float(self.data.qpos[self.by_qpos])
+            by_vel = self.big_yaw_dir * float(self.data.qvel[self.by_qvel])
+        by_pkt = _encode_dm_fb(self.big_yaw_motor_id, self.big_yaw_enabled, by_enc, by_vel, self.big_yaw_last_trq)
+        if self._send_can(15023, 1, 3, self.big_yaw_master_id, by_pkt):
             self.big_yaw_enc_rad = _uint_to_float((by_pkt[1] << 8) | by_pkt[2], -12.5, 12.5, 16)
 
         # UDP BMI088 IMUs (carrier=15030, chassis=15031)

@@ -226,6 +226,8 @@ def main() -> int:
     parser.add_argument("--realism-seed", type=int, default=None, help="Override the realism RNG seed")
     parser.add_argument("--pace-steps", type=int, choices=(1, 2, 4), default=1,
                         help="Plant steps per wall-clock deadline; 1 avoids 500/250 Hz feedback bursts")
+    parser.add_argument("--gimbal-exe", type=Path, default=None, help="Override the gimbal Zephyr executable")
+    parser.add_argument("--chassis-exe", type=Path, default=None, help="Override the chassis Zephyr executable")
     parser.add_argument("--firmware-clock", choices=("lockstep", "wall"), default="lockstep",
                         help="Share plant time with native_sim (default); wall is for timing diagnostics")
     parser.add_argument("--diagnostic-stall-ms", type=float, default=0.0,
@@ -245,7 +247,8 @@ def main() -> int:
     vision = parser.add_argument_group("competition scene and offscreen camera")
     vision.add_argument("--target-car", action="store_true")
     vision.add_argument("--target-color", choices=("red", "blue"), default="red")
-    vision.add_argument("--target-mode", choices=("static", "spin", "strafe_spin"), default="spin")
+    vision.add_argument("--target-mode", default="spin",
+                        choices=("static", "spin", "strafe", "complex", "strafe_spin", "complex_spin"))
     vision.add_argument("--target-dist", type=float, default=3.2)
     vision.add_argument("--target-omega", type=float, default=3.0)
     vision.add_argument("--camera-stream", action="store_true")
@@ -301,8 +304,8 @@ def main() -> int:
         if args.realism_seed is not None:
             bridge_options["realism"].seed = int(args.realism_seed)
 
-    gimbal_exe = PROJECT_ROOT / "build_fw" / "sentry_gimbal" / "zephyr" / "zephyr.exe"
-    chassis_exe = PROJECT_ROOT / "build_fw" / "sentry_chassis" / "zephyr" / "zephyr.exe"
+    gimbal_exe = args.gimbal_exe.resolve() if args.gimbal_exe else PROJECT_ROOT / "build_fw" / "sentry_gimbal" / "zephyr" / "zephyr.exe"
+    chassis_exe = args.chassis_exe.resolve() if args.chassis_exe else PROJECT_ROOT / "build_fw" / "sentry_chassis" / "zephyr" / "zephyr.exe"
     if not gimbal_exe.is_file() or not chassis_exe.is_file():
         print(
             "ERROR: Zephyr native_sim binaries not found. Run:\n"
@@ -856,7 +859,12 @@ def main() -> int:
                         "small_yaw_limit_hi": SMALL_YAW_MAX_REL,
                         "small_yaw_usable_lo": SMALL_YAW_USABLE_MIN_REL,
                         "small_yaw_usable_hi": SMALL_YAW_USABLE_MAX_REL,
-                        "big_yaw_cmd_world": -hw.big_yaw_vel_cmd_enc,
+                        "big_yaw_cmd_world": hw.big_yaw_dir * (
+                            hw.big_yaw_vel_cmd_enc if hw.big_yaw_mode == "velocity" else hw.big_yaw_mit[1]
+                        ),
+                        "big_yaw_pi_int": hw.big_yaw_pi_int,
+                        "big_yaw_friction_nm": hw.big_yaw_friction_nm,
+                        "big_yaw_vel_err": hw.big_yaw_vel_err,
                         "carrier_gyro_z": hw.carrier_gyro_z_rad_s,
                         "wall_lag_ms": wall_lag_ms,
                         "feedback_gap_ms": feedback_gap_ms,

@@ -26,7 +26,8 @@ def _arguments():
     parser.add_argument("--start-mode", choices=("safe", "manual", "nav", "cruise", "cruise_spin"), default="nav")
     parser.add_argument("--preset", choices=("off", "bug1", "bug2", "all", "replay"), default="off")
     parser.add_argument("--duration", type=float, default=20.0)
-    parser.add_argument("--target-mode", choices=("static", "spin", "strafe_spin"), default="spin")
+    parser.add_argument("--target-mode", default="spin",
+                        choices=("static", "spin", "strafe", "complex", "strafe_spin", "complex_spin"))
     parser.add_argument("--target-dist", type=float, default=3.2)
     parser.add_argument("--target-omega", type=float, default=3.0)
     parser.add_argument("--target-color", choices=("red", "blue"), default="red")
