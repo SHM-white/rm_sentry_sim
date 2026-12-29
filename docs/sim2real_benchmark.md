@@ -19,6 +19,15 @@
 
 Window #5 起，启动器在 `big_yaw_backend` 选项旁直接显示固件就绪状态。`native: build_fw` 对应原生速度后端，`mit: build_fw_mit` 对应 MIT 后端。
 
+使用上述默认构建目录时，`--backend` 自动选择双板固件并设置结果标签。先保存原生后端基线，再对比 MIT 后端。
+
+```bash
+python3 scripts/run_vision_matrix.py --backend native --out-json native.json
+python3 scripts/run_vision_matrix.py --backend mit --compare native.json --out-md mit.md
+```
+
+如需自定义构建目录，可按以下示例构建并显式指定双板路径。
+
 ```bash
 scripts/build_firmware.sh --ref worktree --big-yaw-backend native --build-root build/native
 scripts/build_firmware.sh --ref worktree --big-yaw-backend mit --build-root build/mit

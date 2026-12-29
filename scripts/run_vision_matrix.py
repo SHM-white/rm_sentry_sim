@@ -49,6 +49,8 @@ def _arguments():
     parser.add_argument("--realism-configs", nargs="+", default=["configs/realism_gimbal_real.yaml"],
                         help="Realism YAML paths relative to the repository root, or 'none'")
     parser.add_argument("--duration", type=float, default=12.0, help="Seconds per run (default: 12)")
+    parser.add_argument("--backend", choices=("native", "mit"), default=None,
+                        help="Set default firmware paths and result label for this backend")
     parser.add_argument("--gimbal-exe", type=Path)
     parser.add_argument("--chassis-exe", type=Path)
     parser.add_argument("--delay-ms", type=float)
@@ -58,6 +60,14 @@ def _arguments():
     parser.add_argument("--compare", type=Path, default=None,
                         help="Compare against a baseline matrix saved by --out-json")
     args = parser.parse_args()
+    if args.backend is not None:
+        fw_root = ROOT / ("build_fw_mit" if args.backend == "mit" else "build_fw")
+        if args.gimbal_exe is None:
+            args.gimbal_exe = fw_root / "sentry_gimbal/zephyr/zephyr.exe"
+        if args.chassis_exe is None:
+            args.chassis_exe = fw_root / "sentry_chassis/zephyr/zephyr.exe"
+        if args.label is None:
+            args.label = args.backend
     if not math.isfinite(args.duration) or args.duration <= 0:
         parser.error("--duration must be finite and positive")
     if args.delay_ms is not None and (not math.isfinite(args.delay_ms) or args.delay_ms < 0):
@@ -125,6 +135,8 @@ def _markdown_table(columns, rows):
             return "—"
         if key == "delta_plate":
             return f"{value:+.3f}"
+        if key == "delta_trq_rms":
+            return f"{value:+.2f}"
         if key.endswith("_rate") or key in ("before_plate", "after_plate"):
             return f"{value:.3f}"
         if isinstance(value, float):
@@ -174,8 +186,11 @@ def _comparison_markdown(baseline_rows, rows):
 
     baseline = {key(row): row for row in baseline_rows}
     speed = ("bullet_speed",) if rows and "bullet_speed" in rows[0] else ()
+    has_torque = any(row.get("by_trq_rms") is not None
+                     for group in (baseline_rows, rows) for row in group)
+    torque = ("before_trq_rms", "after_trq_rms", "delta_trq_rms") if has_torque else ()
     columns = ("mode", "omega", *speed, "realism", "before_plate", "after_plate", "delta_plate",
-               "before_miss_cm", "after_miss_cm", "status")
+               "before_miss_cm", "after_miss_cm", *torque, "status")
     comparisons = []
     matched = []
     for row in rows:
@@ -185,6 +200,7 @@ def _comparison_markdown(baseline_rows, rows):
         if previous.get("status") == row.get("status") == "ok":
             matched.append((previous, row))
         before, after = previous.get("plate_rate"), row.get("plate_rate")
+        before_trq, after_trq = previous.get("by_trq_rms"), row.get("by_trq_rms")
         status = row.get("status", "ok")
         if not previous:
             status = f"no baseline → {status}"
@@ -195,6 +211,9 @@ def _comparison_markdown(baseline_rows, rows):
             before_plate=before, after_plate=after,
             delta_plate=after - before if before is not None and after is not None else None,
             before_miss_cm=previous.get("mean_miss_cm"), after_miss_cm=row.get("mean_miss_cm"),
+            before_trq_rms=before_trq, after_trq_rms=after_trq,
+            delta_trq_rms=(after_trq - before_trq
+                           if before_trq is not None and after_trq is not None else None),
             status=status,
         ))
     summary, line = _comparison_summary(matched)
