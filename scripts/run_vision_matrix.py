@@ -32,6 +32,8 @@ METRIC_SOURCES = {
     "by_disables": ("big_yaw", "disable_count", "by_disables"),
     "sy_delta_rms": ("small_yaw", "delta_rms_rad", "sy_delta_rms"),
     "sy_delta_peak": ("small_yaw", "delta_peak_rad", "sy_delta_peak"),
+    "vision_empty_rate": ("vision_summary", "empty_detect_rate", "vision_empty_rate"),
+    "vision_temp_lost": ("vision_summary", "temp_lost_entries", "vision_temp_lost"),
     "elapsed_s": ("runtime", "sim_time_s", "elapsed_s"),
 }
 METRICS = tuple(METRIC_SOURCES)
@@ -121,7 +123,8 @@ def _markdown(rows):
     label = ("label",) if rows and "label" in rows[0] else ()
     speed = ("bullet_speed",) if rows and "bullet_speed" in rows[0] else ()
     metrics = [key for key in METRICS
-               if not key.startswith(("by_", "sy_")) or any(row.get(key) is not None for row in rows)]
+               if not key.startswith(("by_", "sy_", "vision_"))
+               or any(row.get(key) is not None for row in rows)]
     columns = ("mode", "omega", *speed, "realism", *label, *metrics, "status")
     return _markdown_table(columns, rows)
 

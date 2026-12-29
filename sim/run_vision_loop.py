@@ -184,10 +184,13 @@ def main() -> int:
     config = args.autoaim_config.resolve()
     previous = {path: _revision(path) for path in (config, CAMERA, MPC)}
     old_stats = _revision(args.stats_json)
+    summary_path = args.stats_json.resolve().with_suffix(".vision_summary.json")
+    old_summary = _revision(summary_path)
     has_display = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
     use_vision_gui = bool(args.vision_gui and has_display)
     hil = client = omni_host = None
     try:
+        summary_path.parent.mkdir(parents=True, exist_ok=True)
         if args.omniscope:
             omni_host = _ensure_omniscope_host(open_browser=has_display)
         hil = subprocess.Popen(_hil_command(args), cwd=ROOT, start_new_session=True)
@@ -202,6 +205,7 @@ def main() -> int:
             str(config),
             f"--headless={'false' if use_vision_gui else 'true'}",
             "--enable-control=true",
+            "--summary-json", str(summary_path),
             f"--omniscope={'true' if args.omniscope else 'false'}",
         ], cwd=AUTOAIM, env=env, start_new_session=True)
         while hil.poll() is None and not stop_flag[0]:
@@ -225,6 +229,15 @@ def main() -> int:
         _stop(omni_host, signal.SIGTERM)
         if args.stats_json.is_file() and _revision(args.stats_json) != old_stats:
             stats = json.loads(args.stats_json.read_text(encoding="utf-8"))
+            if client is not None and summary_path.is_file() and _revision(summary_path) != old_summary:
+                try:
+                    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError) as exc:
+                    print(f"[vision] Ignoring unreadable summary: {exc}", file=sys.stderr)
+                else:
+                    if isinstance(summary, dict):
+                        stats["vision_summary"] = summary
+                        args.stats_json.write_text(json.dumps(stats, indent=2) + "\n", encoding="utf-8")
             print("[vision] Camera, geometric tracking and scoring results", flush=True)
             print(json.dumps(stats, indent=2), flush=True)
 
