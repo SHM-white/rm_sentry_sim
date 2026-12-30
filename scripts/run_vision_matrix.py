@@ -42,7 +42,7 @@ REQUIRED_METRICS = {"shots", "hits_plate", "plate_rate", "in_frame_rate", "elaps
 
 def _arguments():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--modes", nargs="+", choices=MODES, default=MODES)
+    parser.add_argument("--modes", nargs="+", choices=MODES, default=MODES, help="Target motion scenarios to evaluate (default: all 6 modes)")
     parser.add_argument("--omegas", nargs="+", type=float, default=[3.0],
                         help="Angular speeds in rad/s for spinning modes only (default: 3.0)")
     for flag in TRAJECTORY_FLAGS:
@@ -56,12 +56,12 @@ def _arguments():
     parser.add_argument("--duration", type=float, default=12.0, help="Seconds per run (default: 12)")
     parser.add_argument("--backend", choices=("native", "mit"), default=None,
                         help="Set default firmware paths and result label for this backend")
-    parser.add_argument("--gimbal-exe", type=Path)
-    parser.add_argument("--chassis-exe", type=Path)
-    parser.add_argument("--delay-ms", type=float)
+    parser.add_argument("--gimbal-exe", type=Path, help="Override pan-tilt firmware executable path")
+    parser.add_argument("--chassis-exe", type=Path, help="Override chassis firmware executable path")
+    parser.add_argument("--delay-ms", type=float, help="Additional simulated communication/latency delay in milliseconds")
     parser.add_argument("--label", help="Tag each result row")
-    parser.add_argument("--out-md", type=Path)
-    parser.add_argument("--out-json", type=Path)
+    parser.add_argument("--out-md", type=Path, help="Write matrix summary report as Markdown")
+    parser.add_argument("--out-json", type=Path, help="Write matrix summary and raw rows as JSON")
     parser.add_argument("--out-csv", type=Path, default=None, help="Write benchmark rows as CSV")
     parser.add_argument("--compare", type=Path, default=None,
                         help="Compare against a baseline matrix saved by --out-json")
