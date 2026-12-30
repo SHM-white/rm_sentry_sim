@@ -194,9 +194,10 @@ def _comparison_summary(matched):
         ("delta_mean_miss_cm", "mean_miss_cm", mean, 2),
         ("delta_max_by_trq_rms", "by_trq_rms", max, 2),
         ("delta_mean_vision_empty_rate", "vision_empty_rate", mean, 3),
+        ("delta_mean_vision_temp_lost", "vision_temp_lost", mean, 1),
     ):
         value = delta(metric, aggregate)
-        if metric == "vision_empty_rate" and value is None:
+        if metric in ("vision_empty_rate", "vision_temp_lost") and value is None:
             continue
         summary[name] = value
         if value is not None or metric != "by_trq_rms":
