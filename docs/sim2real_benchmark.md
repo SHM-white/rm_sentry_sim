@@ -391,3 +391,37 @@ Hybrid MIT 在 12 组配对工况中 **9 组命中率提高、1 组持平**。�
 
 1. **HIL 中，Hybrid MIT `kd=1.90` 在命中率、偏差和扭矩三方面均优于 `NativeVelocity`**。平均和最低装甲板命中率分别提高 2.4 和 5.0 个百分点，平均偏差减小 0.23 cm，大 yaw 扭矩 RMS 最大值降低 12%。两后端均为 `by_disables=0`，Hybrid MIT 的 `temp_lost` 增加 2.2。**实车仍默认使用 `NativeVelocity`**，待台架确认寄存器取值范围、空载阻尼方向，并通过带载温升与扭矩 RMS 检查后再评估切换。
 2. 在 `default_bullet_speed=17.0`、`kd=1.90` 下，`max_yaw_acc` 从 35 提至 70 后，两个预设的平均命中率均下降，总体下降 1.3 个百分点，平均偏差增加 0.27 cm。**`RM2026-AutoAim` 保持默认 `max_yaw_acc=35`。**
+
+### 实验 H（机械故障预设对比：`tensioner_drag` + `belt_play`，`NativeVelocity` vs Hybrid MIT `kd=1.90`，12 s/run × 6 工况 × 2 预设，共 24 次）
+
+固件从 `skywalker_code` 的 `ef90fcb`（`mit_velocity_kd=1.90f`）构建，沿用未改动的 `default_bullet_speed=17.0`，自旋角速度设为 `omega=3.0`。两个后端分别在 `configs/realism_big_yaw_tensioner_drag.yaml` 和 `configs/realism_big_yaw_belt_play.yaml` 下运行 `static`、`spin`、`strafe`、`complex`、`strafe_spin`、`complex_spin` 六种工况，每次 12 s。全部 24 次 HIL 运行均为 `ok`，每次均满足 `in_frame_rate=1.000`、**`by_disables=0`**。
+
+#### H1　后端对比（`NativeVelocity` → Hybrid MIT `kd=1.90`）
+
+| 后端 | 矩阵 | `mean_plate` | `min_plate` | `mean_miss`（cm） | `max_by_trq_rms`（N·m） | `temp_lost` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `NativeVelocity` | `matrix-qaxqel0i` | 0.587 | 0.326 | 8.13 | 2.02 | 197.7 |
+| Hybrid MIT `kd=1.90` | `matrix-stveyfns` | 0.576（-1.1 pp） | 0.289（-3.7 pp） | 7.98（-0.15） | 2.03（+0.02） | 199.2（+1.5） |
+
+括号内的变化量沿用实验记录，可能与表中舍入值直接相减的结果略有差异。pp 表示百分点。
+
+#### H2　分预设对比
+
+| 预设 | `mean_plate` | `min_plate` | `max_by_trq_rms`（N·m） |
+| --- | ---: | ---: | ---: |
+| `tensioner_drag` | 0.583 → 0.563（-2.0 pp） | 0.326 → 0.289 | 2.02 → 2.03 |
+| `belt_play` | 0.591 → 0.589（-0.2 pp） | **0.341 → 0.395（+5.4 pp）** | 0.93 → 1.20 |
+
+**张紧器阻滞（`tensioner_drag`）** 下，Hybrid MIT 在四种移动工况中均抑制了小 yaw 振荡，`sy_delta_rms` 下降约 18%～20%，但平均和最低装甲板命中率均下降。
+
+| 工况 | `strafe` | `complex` | `strafe_spin` | `complex_spin` |
+| --- | ---: | ---: | ---: | ---: |
+| `sy_delta_rms` | 0.135 → 0.107 | 0.149 → 0.122 | 0.130 → 0.105 | 0.148 → 0.118 |
+
+**皮带回差（`belt_play`）** 下，Hybrid MIT 的平均命中率基本持平，两种移动叠加自旋工况的命中率均提高。`strafe_spin` 从 0.394 升至 0.437（+4.3 pp），`complex_spin` 从 0.341 升至 0.395（+5.4 pp）。同时，大 yaw 扭矩 RMS 最大值从 0.93 升至 1.20 N·m，可能与积分作用下回差引起的冲击扭矩增大有关。
+
+**实验 G + H 综合结论**
+
+在实验 G 的标称和中等偏差预设下，Hybrid MIT `kd=1.90` 的平均和最低命中率、平均偏差及大 yaw 扭矩 RMS 最大值均优于 `NativeVelocity`，其中平均命中率提高 2.4 个百分点，扭矩 RMS 最大值降低 12%。在实验 H 的严重机械故障预设下，Hybrid MIT 仍能减轻张紧器阻滞时的小 yaw 振荡，并提高皮带回差时两种移动叠加自旋工况的命中率。综合两个故障预设，`NativeVelocity` 的平均命中率略高（0.587 vs 0.576），在 `belt_play` 下的扭矩 RMS 最大值也更低（0.93 vs 1.20 N·m）。
+
+**优先修复张紧器阻滞和皮带回差问题。硬件台架验证完成前，实车继续默认使用 `NativeVelocity`。**
