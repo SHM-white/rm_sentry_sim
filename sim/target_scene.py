@@ -239,13 +239,15 @@ def write_autoaim_sim_config(calib, output_path, *, template_path=TEMPLATE, enem
         raise ValueError("The calibration template is read-only")
     config = yaml.safe_load(Path(template_path).read_text(encoding="utf-8"))
     config.update(enemy_color=enemy_color, yolo_name=yolo_name, device=device,
-                  min_confidence=0.6, use_traditional=True, threshold=120, auto_fire=True,
+                  min_confidence=0.45, use_traditional=True, threshold=120, auto_fire=True,
                   yaw_offset=0.0, pitch_offset=0.0,
-                  high_speed_delay_time=0.025, low_speed_delay_time=0.025,
+                  high_speed_delay_time=0.050, low_speed_delay_time=0.050,
                   camera_name="sim_socket",
                   sim_camera_socket=str(socket_path), com_port=str(com_port),
+                  gimbal_rx_delay_ms=9.0,
                   default_bullet_speed=bullet_speed, fire_thresh=0.012,
-                  max_yaw_acc=35, max_pitch_acc=20, score_threshold=0.6)
+                  actual_aim_tol_rad=0.045,
+                  max_yaw_acc=60, max_pitch_acc=20, score_threshold=0.5)
     config[f"{yolo_name}_model_path"] = str(model_path)
     if yolo_name == "yolov8":
         config["class_num"] = 2
