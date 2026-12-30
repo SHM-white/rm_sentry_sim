@@ -178,3 +178,26 @@ Window #5 在 `configs/realism_gimbal_real.yaml` 下扫描两组正弦横移（`
 | Hybrid MIT | `matrix-pj5g3pkw` | 0.137（10/73，-0.002） | 291.1 | 10.45（-1.64） | 0.76（-0.60，-44%） | 3.87 |
 
 横移峰值加速度达到 5.05 m/s² 时，11 维 CV-EKF 开环提前量观测器的加速度限幅（`ekf_accel_lead_max_m_s2 = 2.0`）限制了跟踪提前量。两组正弦换向负载下，Hybrid MIT 分别将大 yaw 扭矩 RMS 降低了 **36% 和 44%**。
+
+### EKF 加速度前馈扫参（Window #6，Hybrid MIT）
+
+本轮 HIL 使用 Hybrid MIT 后端和 `configs/realism_gimbal_real.yaml`，每次运行 8 s。表中 `max` 指 `ekf_accel_lead_max_m_s2`（m/s²），两表中同名配置的参数相同。
+
+**极端横移 `strafe`（`amp=0.80 m, hz=0.40 Hz, a_peak ≈ 5.05 m/s²`）**
+
+| 配置 | `max` / `gain` / `tau` | 矩阵 | `plate` | `lightbar` | `miss`（cm） | `center_err`（px） | `by_trq_rms`（N·m） | `sy_delta_rms` |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `base_2p0_g2p8` | 2.0 / 2.8 / 0.16 | `matrix-lvu1drmz` | 0.194（14/72） | 0.153 | 14.03 | 296.0 | 0.99 | 0.106 |
+| `max_4p0_g2p8` | 4.0 / 2.8 / 0.16 | `matrix-baq5ddmm` | 0.111（8/72） | 0.083 | 10.92 | 289.9 | 0.73 | 0.100 |
+| `max_6p0_g2p8` | 6.0 / 2.8 / 0.16 | `matrix-kh3pf3kj` | 0.192（14/73） | 0.137 | 12.76 | 280.3 | 0.96 | 0.095 |
+| `max_5p5_g3p6` | 5.5 / 3.6 / 0.12 | `matrix-vjxffo44` | 0.205（15/73） | 0.205 | 12.30 | 281.8 | 0.84 | 0.093 |
+
+**四动态工况汇总（`strafe / complex / strafe_spin / complex_spin`，`omega=3.0`）**
+
+| 配置 | 矩阵 | `mean_plate` | `min_plate` | `mean_miss`（cm） | `max_by_trq_rms`（N·m） | `mean_vision_temp_lost` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `base_2p0_g2p8` | `matrix-acs1e5fy` | 0.414 | 0.380 | 10.05 | 1.10 | 126.5 |
+| `max_4p0_g2p8` | `matrix-46iuzjui` | 0.387 | 0.286 | 9.80 | 1.19 | 124.5 |
+| `max_5p5_g3p6` | `matrix-uq53v4d6` | 0.382 | 0.300 | 8.98 | 1.04 | 113.5 |
+
+**结论**：放宽 `ekf_accel_lead_max_m_s2` 明显降低了脱靶距离（`10.05 → 8.98 cm`）、像素中心误差（`296.0 → 281.8 px`）和暂失次数（`126.5 → 113.5`），但未带来 `mean_plate_rate` 提升（`0.414 → 0.382`），默认配置暂保留 `max=2.0, gain=2.8, tau=0.16`，后续优先排查 `predict_time` / `max_yaw_acc` 相位滞后。
