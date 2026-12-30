@@ -272,3 +272,32 @@ Hybrid MIT 固定 `kp=0.0`、`ki=24.0`、限幅 ±2.0/±2.2 N·m，按 `mit_velo
 
 - 将 `mit_velocity_kd` 从 1.55 提至 1.90 后，9 组工况中有 8 组的大 yaw 扭矩 RMS 下降，降幅最大的是 `belt_play` 的 `spin`（60%）和 `complex`（32%），其次为 `sim2real_gap` 的 `spin`（24%）。小 yaw 的 `sy_delta_rms` 也在 8 组工况中下降，最大降幅为 37%。
 - `mean_plate` 略有提高（`0.580 → 0.587`），`by_disables=0`，但 `belt_play` 下的 `strafe` 命中率下降了 12.9 个百分点。提高 `kd` 可增强速度内环阻尼，有助于抑制同步带虚位引起的极限环振荡。**实车在完成台架验证前仍默认使用 `NativeVelocity`。**
+
+### 实验 E（12 s/run 低方差复核：`max_yaw_acc = 35 vs 70`，6 工况 × 2 预设，共 24 次）
+
+Hybrid MIT 固定 `kd=1.55`，分别在 `gimbal_real`（`configs/realism_gimbal_real.yaml`）和 `sim2real_gap`（`configs/realism_sim2real_gap.yaml`）下运行表中 6 种工况，自旋角速度设为 `omega=3.0`。每个 `max_yaw_acc` 取值各运行 12 次，每次 12 s。24 次 HIL 运行均为 `ok`，每次均满足 `in_frame_rate=1.000`、**`by_disables=0`**。
+
+**球速说明**：A/B 两组配置快照均使用 `default_bullet_speed=15.0`，可在相同球速下直接比较。实验结束后已将 `default_bullet_speed` 恢复为 `17.0`。
+
+**12 组工况汇总（括号内为相对基线 `max_yaw_acc=35` 的变化量，pp 表示百分点）**
+
+| `max_yaw_acc` | 矩阵 | `mean_plate` | `min_plate` | `mean_miss`（cm） | `max_by_trq_rms`（N·m） | `temp_lost` |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 35（基线） | `matrix-8wuojsvy` | 0.589 | 0.328 | 8.35 | 1.21 | 198.2 |
+| 70 | `matrix-_riubmns` | 0.602（+1.3 pp） | 0.364（+3.6 pp） | 8.55（+0.21） | 1.27（+0.06） | 196.6（-1.6） |
+
+**逐工况装甲板命中率（`max_yaw_acc=35 → 70`）**
+
+| 工况 | `gimbal_real` | `sim2real_gap` |
+| --- | ---: | ---: |
+| `static` | 0.985 → 0.985 | 0.992 → 0.969（-2.3 pp） |
+| `spin` | 0.859 → 0.814（-4.5 pp） | 0.868 → 0.814（-5.4 pp） |
+| `strafe` | 0.485 → 0.516（+3.1 pp） | 0.598 → 0.556（-4.2 pp） |
+| `complex` | 0.424 → 0.364（-6.1 pp） | 0.402 → 0.432（+3.0 pp） |
+| `strafe_spin` | **0.380 → 0.558（+17.8 pp）** | **0.372 → 0.421（+4.9 pp）** |
+| `complex_spin` | **0.328 → 0.414（+8.6 pp）** | 0.375 → 0.379（+0.4 pp） |
+
+**结论**
+
+- 将 `max_yaw_acc` 从 35 提至 70 后，平移换向叠加自旋时的命中率在两个预设下均有提高。按 `gimbal_real`、`sim2real_gap` 的顺序，`strafe_spin` 分别提高 17.8 和 4.9 个百分点，`complex_spin` 分别提高 8.6 和 0.4 个百分点。纯自旋 `spin` 则分别下降 4.5 和 5.4 个百分点。
+- **默认保持 `max_yaw_acc=35`**，待实验 G 在 `default_bullet_speed=17.0` 下复核后再决定是否调整。
