@@ -14,6 +14,7 @@ Always invoked via `./start.sh` with zero CLI arguments required:
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import queue
@@ -42,7 +43,6 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SKYWALKER_CODE = Path(os.environ.get("SKYWALKER_CODE", "/home/shm-white/skywalker_ws/skywalker_code"))
 AUTOAIM_ROOT = Path(os.environ.get("RM2026_AUTOAIM", "/home/shm-white/RM2026-AutoAim"))
 AUTOAIM_BIN = AUTOAIM_ROOT / "build" / "auto_aim_debug_mpc"
-AUTOAIM_CONFIG = AUTOAIM_ROOT / "configs" / "sentry_mujoco.yaml"
 BUILD_FW = PROJECT_ROOT / "build_fw"
 RUNS_DIR = PROJECT_ROOT / "data" / "runs"
 AUTOAIM_META_FILE = BUILD_FW / "autoaim_meta.json"
@@ -155,6 +155,7 @@ def _make_default_prefs() -> dict[str, Any]:
         "vision_duration": 0,
         "camera_fps": 100,
         "yolo_profile": "yolov8",
+        "autoaim_config": "",
         "show_3d_viewer": True,
         "show_vision_gui": True,
         "enable_omniscope": False,
@@ -314,6 +315,8 @@ def _load_prefs() -> dict[str, Any]:
     yolo_profile = prefs.get("yolo_profile")
     if not isinstance(yolo_profile, str) or yolo_profile not in {k for k, _, _ in YOLO_MODEL_OPTIONS}:
         prefs["yolo_profile"] = "yolov8"
+    if not isinstance(prefs.get("autoaim_config"), str):
+        prefs["autoaim_config"] = ""
     prefs["prefs_version"] = PREFS_VERSION
     return prefs
 
@@ -420,13 +423,15 @@ def _run_cmd(prefs: dict[str, Any], from_gui: bool, has_display: bool) -> list[s
             "--yolo-name", yolo_name,
             "--yolo-model", yolo_model,
             "--autoaim-bin", str(AUTOAIM_BIN),
-            "--autoaim-config", str(AUTOAIM_CONFIG),
             "--no-headless" if show_3d else "--headless",
             "--vision-gui" if show_vis_gui else "--no-vision-gui",
             "--omniscope" if prefs.get("enable_omniscope", False) else "--no-omniscope",
             "--judge-gui" if (prefs.get("enable_judge_gui", True) and show_3d) else "--no-judge-gui",
             "--nav-window" if (prefs.get("enable_nav_window", True) and show_3d) else "--no-nav-window",
         ]
+        cfg = str(prefs.get("autoaim_config", "")).strip()
+        if cfg:
+            cmd.extend(["--autoaim-config", cfg])
         if not prefs.get("use_noise", True):
             cmd.append("--no-noise")
         if not prefs.get("use_panel", True) or not show_3d:
@@ -535,11 +540,9 @@ def _run_with_manifest(
                               stats_path=stats, started_wall=started_wall)
 
 
-def _run_gui() -> int:
+def _run_gui(prefs: dict[str, Any]) -> int:
     import tkinter as tk
     from tkinter import scrolledtext, ttk
-
-    prefs = _load_prefs()
 
     root = tk.Tk()
     root.title("SkyWalker 哨兵 MuJoCo 仿真一键启动器")
@@ -865,6 +868,7 @@ def _run_gui() -> int:
             "vision_duration": int(vision_dur_var.get()),
             "camera_fps": camera_fps_var.get(),
             "yolo_profile": yolo_var.get(),
+            "autoaim_config": prefs["autoaim_config"],
             "show_3d_viewer": bool(show_3d_var.get()),
             "show_vision_gui": bool(show_vis_gui_var.get()),
             "enable_omniscope": bool(omniscope_var.get()),
@@ -886,6 +890,7 @@ def _run_gui() -> int:
 
     def _reset_defaults() -> None:
         d = _make_default_prefs()
+        prefs["autoaim_config"] = d["autoaim_config"]
         sim_type_var.set(str(d["sim_type"]))
         fw_ref_var.set(str(d["fw_ref"]))
         backend_var.set(d["big_yaw_backend"])
@@ -1265,9 +1270,7 @@ def _ask_yes_no(prompt: str, default: bool) -> bool:
     return raw in ("y", "yes", "1")
 
 
-def _run_tui() -> int:
-    prefs = _load_prefs()
-
+def _run_tui(prefs: dict[str, Any]) -> int:
     def print_readiness(fw_root: Path) -> None:
         built = _hil_binaries_exist(fw_root)
         status = "已就绪" if built else "未编译"
@@ -1446,15 +1449,22 @@ def _run_tui() -> int:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument("--tui", action="store_true")
+    parser.add_argument("--autoaim-config")
+    args, _ = parser.parse_known_args()
+    prefs = _load_prefs()
+    if args.autoaim_config is not None:
+        prefs["autoaim_config"] = args.autoaim_config.strip()
+
     has_display = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
-    force_tui = "--tui" in sys.argv
-    if has_display and not force_tui:
+    if has_display and not args.tui:
         try:
-            return _run_gui()
+            return _run_gui(prefs)
         except Exception as exc:
             print(f"[launcher] GUI 不可用 ({exc})，自动切换终端交互菜单...", file=sys.stderr)
     try:
-        return _run_tui()
+        return _run_tui(prefs)
     except (KeyboardInterrupt, EOFError):
         print("\n[launcher] 已取消启动。")
         return 0
