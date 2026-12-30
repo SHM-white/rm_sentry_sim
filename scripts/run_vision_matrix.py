@@ -51,6 +51,8 @@ def _arguments():
                         help="Sphere speeds in m/s to sweep for each case")
     parser.add_argument("--realism-configs", nargs="+", default=["configs/realism_gimbal_real.yaml"],
                         help="Realism YAML paths relative to the repository root, or 'none'")
+    parser.add_argument("--autoaim-config", type=Path, default=None,
+                        help="Forward custom visual-servoing YAML config to run_vision_loop.py")
     parser.add_argument("--duration", type=float, default=12.0, help="Seconds per run (default: 12)")
     parser.add_argument("--backend", choices=("native", "mit"), default=None,
                         help="Set default firmware paths and result label for this backend")
@@ -295,6 +297,8 @@ def main():
             "--target-mode", mode, "--target-omega", str(omega), "--stats-json", str(path),
             *options,
         ]
+        if args.autoaim_config is not None:
+            command.extend(["--autoaim-config", str(args.autoaim_config)])
         row = dict.fromkeys(METRICS)
         progress = f"[{index}] {mode} omega={omega} {config}"
         if bullet_speed is not None:
