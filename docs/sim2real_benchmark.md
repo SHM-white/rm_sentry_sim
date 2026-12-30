@@ -49,7 +49,7 @@ python3 scripts/run_vision_matrix.py \
 
 `scripts/run_vision_matrix.py` 支持用 `--bullet-speeds` 扫描多档球速，用 `--strafe-amp`、`--strafe-hz` 设置横移振幅和频率，用 `--radial-amp`、`--radial-hz` 设置径向运动振幅和频率。报告新增小 yaw 差值的均方根 `sy_delta_rms` 和峰值 `sy_delta_peak`，并自动生成 `**Summary**` 汇总行。
 
-当至少一个状态为 `ok` 的工况有非空的视觉统计值 `vision_empty_rate` 时，`**Summary**` 行会列出这些值的平均数 `mean_vision_empty_rate`。
+当至少一个状态为 `ok` 的工况有非空的视觉统计值 `vision_empty_rate` 时，`**Summary**` 行会列出这些值的平均数 `mean_vision_empty_rate`。同理，若至少一个状态为 `ok` 的工况有非空的 `vision_temp_lost`，汇总行也会列出其非空值的平均数 `mean_vision_temp_lost`，保留一位小数。
 
 Window #5 起，使用 `--compare native.json` 时，Markdown 报告会追加 `**Compare Summary**` 行，列出当前矩阵相对基线的汇总差值（当前值 − 基线值）。`--out-json` 的输出格式取决于是否启用对比。
 
