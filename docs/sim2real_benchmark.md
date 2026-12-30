@@ -301,3 +301,39 @@ Hybrid MIT 固定 `kd=1.55`，分别在 `gimbal_real`（`configs/realism_gimbal_
 
 - 将 `max_yaw_acc` 从 35 提至 70 后，平移换向叠加自旋时的命中率在两个预设下均有提高。按 `gimbal_real`、`sim2real_gap` 的顺序，`strafe_spin` 分别提高 17.8 和 4.9 个百分点，`complex_spin` 分别提高 8.6 和 0.4 个百分点。纯自旋 `spin` 则分别下降 4.5 和 5.4 个百分点。
 - **默认保持 `max_yaw_acc=35`**，待实验 G 在 `default_bullet_speed=17.0` 下复核后再决定是否调整。
+
+### 实验 F（高阻尼区间 `mit_velocity_kd = 1.90 / 2.35 / 2.80`，12 s/run，共 27 次；合并实验 D 构成 5 点 54 次扫参曲线）
+
+Hybrid MIT 固定 `kp=0.0`、`ki=24.0`、限幅 ±2.0/±2.2 N·m，按三个 `kd` 取值分别隔离构建。全程使用恢复后的 `default_bullet_speed=17.0`。每个构建均在 `tensioner_drag`、`belt_play` 和 `sim2real_gap` 三个预设下运行 `spin`（`omega=3.0`）、`strafe`（`omega=0.0`）和 `complex`（`omega=0.0`）。27 次 HIL 运行均为 `ok`，每次均满足 `in_frame_rate=1.000`、**`by_disables=0`**。
+
+**九组工况汇总（括号内为相对实验 F 基线 `kd=1.90` 的变化量）**
+
+| `kd` | 矩阵 | `mean_plate` | `min_plate` | `mean_miss`（cm） | `max_by_trq_rms`（N·m） | `temp_lost` |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1.90（基线） | `matrix-ygw_gxnu` | 0.587 | 0.439 | 9.27 | 2.01 | 203.6 |
+| 2.35 | `matrix-pk8csqsc` | 0.585（-0.002） | 0.424（-0.015） | 9.30（+0.03） | 2.04（+0.03） | 201.2（-2.3） |
+| 2.80 | `matrix-9fr8st8z` | 0.567（-0.020） | 0.348（-0.091） | 9.22（-0.05） | 2.02（+0.01） | 200.8（-2.8） |
+
+**各预设的平均装甲板命中率（括号内为该预设下大 yaw 扭矩 RMS 的最大值，单位 N·m）**
+
+| `kd` | `tensioner_drag` | `belt_play` | `sim2real_gap` |
+| ---: | ---: | ---: | ---: |
+| 1.90 | 0.565（2.01） | 0.582（0.80） | 0.614（1.24） |
+| 2.35 | 0.572（2.04） | 0.560（0.68） | 0.623（1.21） |
+| 2.80 | 0.612（2.02） | 0.536（0.66） | 0.554（1.19） |
+
+**实验 D + F 的五点扫参曲线（6 个独立矩阵，每个矩阵 9 次，共 54 次，每次 12 s）**
+
+| `kd` | 实验 D `mean_plate` | 实验 F `mean_plate` | 矩阵（按 D、F 顺序） |
+| ---: | ---: | ---: | --- |
+| 1.25 | 0.579 | — | `matrix-d9t729th` |
+| 1.55 | 0.580 | — | `matrix-_fbnjt8s` |
+| **1.90** | **0.587** | **0.587** | `matrix-sxevaay1` / `matrix-ygw_gxnu` |
+| 2.35 | — | 0.585 | `matrix-pk8csqsc` |
+| 2.80 | — | 0.567 | `matrix-9fr8st8z` |
+
+**结论**
+
+- **`mit_velocity_kd=1.90` 是五个取值中表现最好的阻尼设置**。实验 D 和 F 的两次独立测量均得到五点中最高的 `mean_plate=0.587`。在实验 F 中，该设置的 `min_plate` 最高（0.439），`max_by_trq_rms` 最低（2.01 N·m），且 `by_disables=0`。
+- `kd` 从 1.90 依次升至 2.35、2.80 时，`belt_play` 下的平均命中率单调下降（`0.582 → 0.560 → 0.536`），与过度阻尼引起的跟踪滞后相符。
+- `skywalker_code` 的 `include/robotics/vehicle/big_yaw_profile.hpp` 已将 Hybrid MIT 的 `c.mit_velocity_kd` 从 `1.55f` 调至 `1.90f`。**实车在完成台架验证前仍默认使用 `NativeVelocity`。**
