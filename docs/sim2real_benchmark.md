@@ -201,3 +201,37 @@ Window #5 在 `configs/realism_gimbal_real.yaml` 下扫描两组正弦横移（`
 | `max_5p5_g3p6` | `matrix-uq53v4d6` | 0.382 | 0.300 | 8.98 | 1.04 | 113.5 |
 
 **结论**：放宽 `ekf_accel_lead_max_m_s2` 明显降低了脱靶距离（`10.05 → 8.98 cm`）、像素中心误差（`296.0 → 281.8 px`）和暂失次数（`126.5 → 113.5`），但未带来 `mean_plate_rate` 提升（`0.414 → 0.382`），默认配置暂保留 `max=2.0, gain=2.8, tau=0.16`，后续优先排查 `predict_time` / `max_yaw_acc` 相位滞后。
+
+### MPC 延迟、加速度上限与前馈增益扫参（Window #6，Hybrid MIT）
+
+实验 B、C 均使用 Hybrid MIT 后端和 `configs/realism_gimbal_real.yaml`，每次 HIL 运行 8 s。两表均汇总四个动态工况（`strafe / complex / strafe_spin / complex_spin`，`omega=3.0`）。
+
+**实验 B（偏航加速度上限）**
+
+`predict_time` 仅用于 `auto_buff`，本实验实际调整 `max_yaw_acc`。
+
+| `max_yaw_acc` | 矩阵 | `mean_plate` | `min_plate` | `mean_miss`（cm） | `max_by_trq_rms`（N·m） | `temp_lost` |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 35 | `matrix-a_ouun5g` | 0.414 | 0.324 | 9.93 | 1.10 | 126.0 |
+| 70 | `matrix-l4d9_7st` | 0.446 | 0.371 | 9.45 | 1.05 | 131.8 |
+| 70 | `matrix-ygpjj5qc` | 0.444 | 0.352 | 9.65 | 1.13 | 127.2 |
+
+极端横移 `strafe`（`amp=0.80 m, hz=0.40 Hz`）下，`max_yaw_acc=35` 时 `plate=0.110`（`matrix-v0szq334`），调至 70 后两次分别为 0.181（`matrix-bx3yk77k`）和 0.139（`matrix-7kherz22`）。
+
+**实验 C（`delay_time` × `ekf_accel_lead_gain` × `max_yaw_acc`）**
+
+配置名中，`d` 表示 `low_speed_delay_time` 与 `high_speed_delay_time` 的共同取值（ms），`a` 表示 `max_yaw_acc`，`g` 表示前馈增益的 10 倍。
+
+| 配置 | 矩阵 | `mean_plate` | `min_plate` | `mean_miss`（cm） | `max_by_trq_rms`（N·m） |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `base_d025_a35_g28` | `matrix-pvq1u0_9` | 0.479 | 0.400 | 10.29 | 1.15 |
+| `d025_a70_g00`（关闭前馈） | `matrix-li8hyocv` | 0.405 | 0.377 | 9.79 | 1.12 |
+| `d025_a70_g14` | `matrix-on8znjir` | 0.439 | 0.357 | 9.25 | 1.04 |
+| `d055_a70_g28` | `matrix-g7vjmgx5` | 0.402 | 0.323 | 9.88 | 1.11 |
+| `d085_a70_g28` | `matrix-byk3891l` | 0.405 | 0.324 | 9.86 | 1.03 |
+| `d025_a110_g28` | `matrix-we5dxi9y` | 0.427 | 0.362 | 10.03 | 1.08 |
+
+**结论**
+
+- 关闭前馈（`ekf_accel_lead_gain=2.8 → 0.0`）并将 `max_yaw_acc` 从 35 调至 70 后，`mean_plate_rate` 比基线低 7.4 个百分点（`0.479 → 0.405`）。`delay_time` 增至 55/85 ms 时也出现明显过预测（命中率约 0.40），默认保持 `0.025 s`。
+- 8 s 单次运行的射击采样波动约为 `±0.03`（`base` 为 `0.414–0.479`），后续 Hybrid MIT `kd` 对比改为每次运行 12 s，以提高统计稳定性。
