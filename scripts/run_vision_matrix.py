@@ -111,9 +111,17 @@ def _read_metrics(path):
     return metrics
 
 
-def _write_csv(path, rows):
+def _write_csv(path, rows, comparisons=None):
     columns = ("mode", "omega", "bullet_speed", "realism", "label", *METRICS,
                "returncode", "status", "stats_json")
+    if comparisons is not None:
+        compare_columns = ("before_plate", "delta_plate", "before_miss_cm",
+                           "before_trq_rms", "delta_trq_rms")
+        columns += compare_columns
+        rows = (
+            {**row, **{key: comparisons[i][key] for key in compare_columns}}
+            for i, row in enumerate(rows)
+        )
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=columns, extrasaction="ignore")
@@ -247,7 +255,7 @@ def _comparison_markdown(baseline_rows, rows):
             status=status,
         ))
     summary, line = _comparison_summary(matched)
-    return _markdown_table(columns, comparisons) + "\n" + line, summary
+    return _markdown_table(columns, comparisons) + "\n" + line, summary, comparisons
 
 
 def main():
@@ -336,8 +344,9 @@ def main():
 
     table = _markdown(rows)
     output = rows
+    comparisons = None
     if baseline_rows is not None:
-        comparison, compare_summary = _comparison_markdown(baseline_rows, rows)
+        comparison, compare_summary, comparisons = _comparison_markdown(baseline_rows, rows)
         table += "\n" + comparison
         output = {"rows": rows, "compare_summary": compare_summary}
     if len(rows) > 1:
@@ -363,7 +372,7 @@ def main():
         args.out_json.parent.mkdir(parents=True, exist_ok=True)
         args.out_json.write_text(json.dumps(output, indent=2) + "\n", encoding="utf-8")
     if args.out_csv:
-        _write_csv(args.out_csv, rows)
+        _write_csv(args.out_csv, rows, comparisons)
     if interrupted:
         return 128 + interrupted
     return int(any(row["status"] != "ok" for row in rows))
