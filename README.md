@@ -50,6 +50,7 @@ cd ~/rm_sentry_sim
 - **仿真场景**：全套视觉自瞄闭环（双板实固件 HIL + 4 装甲板靶车 + 1440×1080 离屏相机自动标定 + 自动拉起 `RM2026-AutoAim` YOLO/MPC + 弹道命中率统计）、独立双板 HIL 或直连 C++ 控制器
 - **物理逼真度**：默认加载实车云台噪声模型（`configs/realism_gimbal_real.yaml`），亦可一键切换标准物理仿真或现象复现预设（`repro_all` / `bug1` / `bug2` / `replay`）
 - **电控固件与自瞄自动编译**：一键切换 `skywalker_code` 分支（`dev` / `main` / `worktree`），启动前自动检测并编译缺失/过期固件与 `RM2026-AutoAim`
+- **自瞄配置（可选）**：`sim/launcher.py` 支持用 `--autoaim-config <path>` 覆盖默认自瞄配置。
 - **记忆上次配置**：点击「🚀 一键启动仿真」后自动记住配置，停止时自动回收所有子进程并输出命中率统计（启动规范见 [`AGENTS.md`](AGENTS.md)）
 
 ---
@@ -144,6 +145,12 @@ MuJoCo 3D 视图窗口会占用 `A-Z`、`0-5`、`Space`、`[`、`]`、`Left/Righ
 ```bash
 .venv/bin/python tests/verify_all.py
 ```
+
+- **视觉闭环批量评测**：[`scripts/run_vision_matrix.py`](scripts/run_vision_matrix.py) 可用 `--autoaim-config <path>` 指定自瞄配置。
+  - 同时评测多种物理逼真度时，按预设分组汇总到 Markdown 的 `### By Realism` 和 JSON 的 `by_realism_summary`。
+  - 同时使用 `--compare` 和 `--out-csv` 时，导出的 CSV 包含相对基线的差值列。
+- [**Sim2Real 基准实验 A–H**](docs/sim2real_benchmark.md)（每轮 12 秒）：在 `nominal` 和 `gap` 预设下，`Hybrid MIT kd=1.90` 优于 `NativeVelocity`。
+  - 台架验证完成前，实车仍默认使用 `NativeVelocity`，严重机械故障下也优先使用该模式。
 
 ---
 
