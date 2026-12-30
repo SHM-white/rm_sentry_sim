@@ -235,3 +235,40 @@ Window #5 在 `configs/realism_gimbal_real.yaml` 下扫描两组正弦横移（`
 
 - 关闭前馈（`ekf_accel_lead_gain=2.8 → 0.0`）并将 `max_yaw_acc` 从 35 调至 70 后，`mean_plate_rate` 比基线低 7.4 个百分点（`0.479 → 0.405`）。`delay_time` 增至 55/85 ms 时也出现明显过预测（命中率约 0.40），默认保持 `0.025 s`。
 - 8 s 单次运行的射击采样波动约为 `±0.03`（`base` 为 `0.414–0.479`），后续 Hybrid MIT `kd` 对比改为每次运行 12 s，以提高统计稳定性。
+
+### 实验 D（Hybrid MIT `mit_velocity_kd` 扫参，每次 12 s，共 27 次）
+
+Hybrid MIT 固定 `kp=0.0`、`ki=24.0`、限幅 ±2.0/±2.2 N·m，按 `mit_velocity_kd`（下文简写为 `kd`）取值 1.25、1.55、1.90 分别隔离构建。每个构建均在以下 3 个预设下运行 `spin`（`omega=3.0`）、`strafe`（`omega=0.0`）和 `complex`（`omega=0.0`）三种工况。
+
+- `tensioner_drag`（`configs/realism_big_yaw_tensioner_drag.yaml`）
+- `belt_play`（`configs/realism_big_yaw_belt_play.yaml`）
+- `sim2real_gap`（`configs/realism_sim2real_gap.yaml`）
+
+27 次 HIL 运行均为 `ok`，每次均满足 `in_frame_rate=1.000`、**`by_disables=0`**。
+
+**九组工况汇总（括号内为相对基线 `kd=1.55` 的变化量）**
+
+| `kd` | 矩阵 | `mean_plate` | `min_plate` | `mean_miss`（cm） | `max_by_trq_rms`（N·m） | `mean_vision_empty` | `temp_lost` |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.25 | `matrix-d9t729th` | 0.579（-0.001） | 0.379（+0.023） | 9.33（+0.19） | 2.03（+0.04） | 0.388（+0.002） | 205.7（+0.0） |
+| 1.55（基线） | `matrix-_fbnjt8s` | 0.580 | 0.356 | 9.14 | 1.99 | 0.386 | 205.7 |
+| 1.90 | `matrix-sxevaay1` | 0.587（+0.007） | 0.356（+0.000） | 9.38（+0.24） | 2.01（+0.02） | 0.383（-0.003） | 201.9（-3.8） |
+
+**逐工况命中率、大 yaw 扭矩与小 yaw 振荡（`kd=1.55 → 1.90`）**
+
+| 预设 | 工况 | `plate` | `by_trq_rms`（N·m） | `sy_delta_rms` |
+| --- | --- | ---: | ---: | ---: |
+| `tensioner_drag` | `spin` | 0.827 → 0.829 | 1.07 → 1.01（-5%） | 0.046 → 0.038（-18%） |
+| `tensioner_drag` | `strafe` | 0.508 → 0.592（+8.4 个百分点） | 1.99 → 2.01（+1%） | 0.112 → 0.108 |
+| `tensioner_drag` | `complex` | 0.364 → 0.356 | 1.96 → 1.84（-6%） | 0.138 → 0.120（-13%） |
+| `belt_play` | `spin` | 0.814 → 0.831 | **0.54 → 0.22（-60%）** | **0.065 → 0.042（-36%）** |
+| `belt_play` | `strafe` | 0.576 → 0.447（-12.9 个百分点） | 0.88 → 0.75（-15%） | 0.081 → 0.073（-10%） |
+| `belt_play` | `complex` | 0.356 → 0.417（+6.1 个百分点） | **1.08 → 0.73（-32%）** | 0.095 → 0.081（-15%） |
+| `sim2real_gap` | `spin` | 0.853 → 0.844 | **0.53 → 0.41（-24%）** | **0.060 → 0.038（-37%）** |
+| `sim2real_gap` | `strafe` | 0.523 → 0.500 | 1.23 → 1.17（-5%） | 0.077 → 0.081 |
+| `sim2real_gap` | `complex` | 0.402 → 0.470（+6.8 个百分点） | 1.24 → 1.22（-2%） | 0.091 → 0.088 |
+
+**结论**
+
+- 将 `mit_velocity_kd` 从 1.55 提至 1.90 后，9 组工况中有 8 组的大 yaw 扭矩 RMS 下降，降幅最大的是 `belt_play` 的 `spin`（60%）和 `complex`（32%），其次为 `sim2real_gap` 的 `spin`（24%）。小 yaw 的 `sy_delta_rms` 也在 8 组工况中下降，最大降幅为 37%。
+- `mean_plate` 略有提高（`0.580 → 0.587`），`by_disables=0`，但 `belt_play` 下的 `strafe` 命中率下降了 12.9 个百分点。提高 `kd` 可增强速度内环阻尼，有助于抑制同步带虚位引起的极限环振荡。**实车在完成台架验证前仍默认使用 `NativeVelocity`。**
