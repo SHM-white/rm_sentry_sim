@@ -138,18 +138,21 @@ def _summary(rows):
     torques = [row["by_trq_rms"] for row in ok if row.get("by_trq_rms") is not None]
     empty_rates = [row["vision_empty_rate"] for row in ok if row.get("vision_empty_rate") is not None]
     temp_lost = [row["vision_temp_lost"] for row in ok if row.get("vision_temp_lost") is not None]
-    fields = [
-        "mean_plate_rate=" + (f"{mean(rates):.3f}" if rates else "—"),
-        "min_plate_rate=" + (f"{min(rates):.3f}" if rates else "—"),
-        "mean_miss_cm=" + (f"{mean(misses):.5g}" if misses else "—"),
-    ]
-    if torques:
-        fields.append(f"max_by_trq_rms={max(torques):.5g}")
-    if empty_rates:
-        fields.append(f"mean_vision_empty_rate={mean(empty_rates):.3f}")
-    if temp_lost:
-        fields.append(f"mean_vision_temp_lost={mean(temp_lost):.1f}")
-    return "**Summary** " + ", ".join(fields) + "\n"
+    summary = {"runs": len(rows)}
+    fields = []
+    for name, values, aggregate, fmt in (
+        ("mean_plate_rate", rates, mean, ".3f"),
+        ("min_plate_rate", rates, min, ".3f"),
+        ("mean_miss_cm", misses, mean, ".5g"),
+        ("max_by_trq_rms", torques, max, ".5g"),
+        ("mean_vision_empty_rate", empty_rates, mean, ".3f"),
+        ("mean_vision_temp_lost", temp_lost, mean, ".1f"),
+    ):
+        value = aggregate(values) if values else None
+        summary[name] = value
+        if value is not None or name in ("mean_plate_rate", "min_plate_rate", "mean_miss_cm"):
+            fields.append(f"{name}=" + (format(value, fmt) if value is not None else "—"))
+    return summary, "**Summary** " + ", ".join(fields) + "\n"
 
 
 def _markdown_table(columns, rows):
@@ -338,7 +341,20 @@ def main():
         table += "\n" + comparison
         output = {"rows": rows, "compare_summary": compare_summary}
     if len(rows) > 1:
-        table += "\n" + _summary(rows)
+        _, summary_line = _summary(rows)
+        table += "\n" + summary_line
+        groups = {}
+        for row in rows:
+            groups.setdefault(row["realism"], []).append(row)
+        if len(groups) > 1:
+            by_realism = []
+            for realism, group_rows in groups.items():
+                summary, _ = _summary(group_rows)
+                by_realism.append({"realism": realism, **summary})
+            table += "\n### By Realism\n\n" + _markdown_table(tuple(by_realism[0]), by_realism)
+            if baseline_rows is None:
+                output = {"rows": rows}
+            output["by_realism_summary"] = by_realism
     print(table, end="")
     if args.out_md:
         args.out_md.parent.mkdir(parents=True, exist_ok=True)
