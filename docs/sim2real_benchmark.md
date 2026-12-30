@@ -337,3 +337,57 @@ Hybrid MIT 固定 `kp=0.0`、`ki=24.0`、限幅 ±2.0/±2.2 N·m，按三个 `kd
 - **`mit_velocity_kd=1.90` 是五个取值中表现最好的阻尼设置**。实验 D 和 F 的两次独立测量均得到五点中最高的 `mean_plate=0.587`。在实验 F 中，该设置的 `min_plate` 最高（0.439），`max_by_trq_rms` 最低（2.01 N·m），且 `by_disables=0`。
 - `kd` 从 1.90 依次升至 2.35、2.80 时，`belt_play` 下的平均命中率单调下降（`0.582 → 0.560 → 0.536`），与过度阻尼引起的跟踪滞后相符。
 - `skywalker_code` 的 `include/robotics/vehicle/big_yaw_profile.hpp` 已将 Hybrid MIT 的 `c.mit_velocity_kd` 从 `1.55f` 调至 `1.90f`。**实车在完成台架验证前仍默认使用 `NativeVelocity`。**
+
+### 实验 G（统一 `default_bullet_speed=17.0`、12 s/run、6 工况 × 2 预设，复核 `NativeVelocity` vs Hybrid MIT `kd=1.90` 与 `max_yaw_acc=35 vs 70`，共 48 次）
+
+固件直接从 `skywalker_code` 的 `dev` 分支（`ef90fcb`，`mit_velocity_kd=1.90f`）构建。全程固定 `default_bullet_speed=17.0`，自旋角速度设为 `omega=3.0`。每个矩阵在 `gimbal_real`（`configs/realism_gimbal_real.yaml`）和 `sim2real_gap`（`configs/realism_sim2real_gap.yaml`）下各跑 6 种工况，每次 12 s。4 个矩阵共 48 次 HIL 运行均为 `ok`，每次均满足 `in_frame_rate=1.000`、**`by_disables=0`**。
+
+以下两组对比分别使用独立矩阵。括号内的变化量沿用实验记录，可能与表中舍入值直接相减的结果略有差异。pp 表示百分点。
+
+#### G1　后端对比（`NativeVelocity` → Hybrid MIT `kd=1.90`）
+
+| 后端 | 矩阵 | `mean_plate` | `min_plate` | `mean_miss`（cm） | `max_by_trq_rms`（N·m） | `temp_lost` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `NativeVelocity` | `matrix-czynb2gc` | 0.558 | 0.304 | 8.24 | 1.38 | 198.7 |
+| Hybrid MIT `kd=1.90` | `matrix-f5nmat_l` | 0.582（+2.4 pp） | 0.354（+5.0 pp） | 8.01（-0.23） | **1.22（-0.16，-12%）** | 200.9（+2.2） |
+
+**分预设汇总**
+
+| 预设 | `mean_plate` | `min_plate` | `max_by_trq_rms`（N·m） |
+| --- | ---: | ---: | ---: |
+| `gimbal_real` | 0.552 → 0.588（+3.6 pp） | 0.304 → 0.354 | 1.38 → 1.07（-23%） |
+| `sim2real_gap` | 0.564 → 0.576（+1.2 pp） | 0.333 → 0.367 | 1.25 → 1.22（-3%） |
+
+**逐工况装甲板命中率与大 yaw 扭矩 RMS**
+
+| 工况 | `gimbal_real` 命中率 | `sim2real_gap` 命中率 | `gimbal_real` 扭矩 RMS（N·m） |
+| --- | ---: | ---: | ---: |
+| `static` | 0.985 → 0.985 | 0.977 → 0.985 | — |
+| `spin` | 0.845 → 0.860（+1.6 pp） | 0.829 → 0.815 | — |
+| `strafe` | 0.492 → 0.469 | 0.463 → 0.484 | 1.11 → 0.56（-49%） |
+| `complex` | 0.356 → 0.402（+4.5 pp） | 0.358 → 0.379 | 1.11 → 0.68 |
+| `strafe_spin` | **0.328 → 0.457（+12.9 pp）** | 0.422 → 0.425 | 1.38 → 0.91 |
+| `complex_spin` | 0.304 → 0.354（+5.0 pp） | 0.333 → 0.367 | 1.27 → 1.07 |
+
+Hybrid MIT 在 12 组配对工况中 **9 组命中率提高、1 组持平**。仅 `gimbal_real` 的 `strafe` 和 `sim2real_gap` 的 `spin` 下降。提升最大的是 `gimbal_real` 的 `strafe_spin`，命中率提高 12.9 个百分点，扭矩 RMS 同时从 1.38 降至 0.91 N·m。
+
+#### G2　加速度上限复核（Hybrid MIT 固定 `kd=1.90`，`max_yaw_acc=35 → 70`）
+
+| `max_yaw_acc` | 矩阵 | `mean_plate` | `min_plate` | `mean_miss`（cm） | `max_by_trq_rms`（N·m） | `temp_lost` |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 35（基线） | `matrix-ye5sxgkc` | 0.595 | 0.318 | 8.04 | 1.31 | 202.8 |
+| 70 | `matrix-69xkx66b` | **0.581（-1.3 pp）** | 0.320（+0.2 pp） | 8.31（+0.27） | 1.27（-0.04） | 200.2（-2.7） |
+
+**各预设的平均装甲板命中率及两种预设下均出现回退的三项工况**
+
+| 指标或工况 | `gimbal_real` | `sim2real_gap` |
+| --- | ---: | ---: |
+| `mean_plate`（全部 6 工况） | 0.601 → 0.583 | 0.589 → 0.579 |
+| `static` | 1.000 → 0.984 | 0.991 → 0.985 |
+| `spin` | 0.798 → 0.754 | 0.860 → 0.817 |
+| `strafe` | 0.606 → 0.523 | 0.576 → 0.523 |
+
+**实验 G 结论**
+
+1. **HIL 中，Hybrid MIT `kd=1.90` 在命中率、偏差和扭矩三方面均优于 `NativeVelocity`**。平均和最低装甲板命中率分别提高 2.4 和 5.0 个百分点，平均偏差减小 0.23 cm，大 yaw 扭矩 RMS 最大值降低 12%。两后端均为 `by_disables=0`，Hybrid MIT 的 `temp_lost` 增加 2.2。**实车仍默认使用 `NativeVelocity`**，待台架确认寄存器取值范围、空载阻尼方向，并通过带载温升与扭矩 RMS 检查后再评估切换。
+2. 在 `default_bullet_speed=17.0`、`kd=1.90` 下，`max_yaw_acc` 从 35 提至 70 后，两个预设的平均命中率均下降，总体下降 1.3 个百分点，平均偏差增加 0.27 cm。**`RM2026-AutoAim` 保持默认 `max_yaw_acc=35`。**
